@@ -7,17 +7,17 @@
 
 DUMP METADATA
 ═════════════════════════════════════════════════════════════════════════════════
-  Generated at   : 2026-12-09T19:27:59-05:00
+  Generated at   : 2026-12-09T19:54:26-05:00
   Generator      : export.sh
 
 REPOSITORY METADATA
 ═════════════════════════════════════════════════════════════════════════════════
   Repository root: /home/kushal/src/dotnet/myrestaurant
   Branch         : main
-  Commit (full)  : 831301d9b31068385ac26e352119f650fa782916
-  Commit (short) : 831301d
-  Commit date    : 2026-11-16 18:36:30 -0500
-  Commit message : add gemini review
+  Commit (full)  : 84e22cc33e33f4d3cc9db7822bfe4c06d7705298
+  Commit (short) : 84e22cc
+  Commit date    : 2026-12-09 19:54:09 -0500
+  Commit message : update nuget packages
   Remote origin  : git@github.com:kusl/myrestaurant.git
   Files included : 391
   Withheld paths : docs/llm/, docs/progress/
@@ -2315,8 +2315,8 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
 
 --- METADATA ---
   Relative path:         Directory.Packages.props
-  Size:                  8.5 KiB (8713 bytes)
-  SHA-256:               b7f4c8ecdc9b61e3ef1c2a8aab865ee90755851f73edb41147e4f1995fd8d1de
+  Size:                  5.0 KiB (5088 bytes)
+  SHA-256:               ed67f8f7bb2794b84b02168eaeba0e99c6c3d449beae436220867a89551952a2
 
 --- CONTENT ---
 <Project>
@@ -2334,11 +2334,6 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
     (BUILD_PROGRESS: first-build checklist) and read the API surface of what you bumped AT
     the version you pinned rather than from memory.
 
-    Note that outdated mode only inspects packages a project actually references, so it is
-    silent about NSubstitute below — that entry is a version *pin standing ready* for
-    §16.1's "NSubstitute acceptable", not a dependency anything currently takes. It is
-    checked by hand when this block is refreshed (6.0.0 was current on 2026-08-02).
-
     An XML comment may not contain two consecutive hyphens, which is why the flag is
     described here rather than spelled.
   -->
@@ -2348,8 +2343,8 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
   </PropertyGroup>
 
   <ItemGroup Label="Data access (MyRestaurant.DataAccess)">
-    <PackageVersion Include="Dapper" Version="2.1.89" />
-    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Dapper" Version="2.1.100" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="dbup-postgresql" Version="7.0.1" />
     <!-- Argon2id (§3.2). Konscious ships no Git tags; 1.3.1 is the latest published NuGet
          release. If restore cannot find it, bump to the nearest available (API is stable). -->
@@ -2374,7 +2369,7 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
          asserts a display is showing the code the table's secret produces, which is only a real
          assertion while both sides encode with the same version. -->
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
-    <PackageVersion Include="Npgsql.OpenTelemetry" Version="10.0.3" />
+    <PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
@@ -2385,26 +2380,8 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
   </ItemGroup>
 
   <ItemGroup Label="Test infrastructure (all test projects)">
-    <!--
-      xUnit.net v3 4.0.0, published 2026-08-14. TWO PACKAGES LEFT THIS BLOCK WITH IT, and the deletion
-      is the point rather than a tidy-up: `Microsoft.NET.Test.Sdk` and `xunit.runner.visualstudio` are
-      the VSTest half of a test project, and VSTest is no longer reachable from `dotnet test` on this
-      SDK (F-97).
-
-      Installing `xunit.v3` 4.0.0 installs `xunit.v3.mtp-v2`, which pins Microsoft.Testing.Platform 2.
-      MTP 2 removed the VSTest bridge for the .NET 10 SDK and says so at build time rather than at run
-      time — `error: Testing with VSTest target is no longer supported by Microsoft.Testing.Platform on
-      .NET 10 SDK and later` — so a tree that bumps the version and keeps the two references does not
-      build. The opt-in is one stanza in `global.json` (§16), not a property per project: that is the
-      .NET 10 mechanism, and `TestingPlatformDotnetTestSupport` is the .NET 8/9 one this tree never had.
-
-      NSubstitute stays as a version *pin standing ready* for §16.1's "NSubstitute acceptable" rather
-      than a dependency anything takes, which is why outdated mode is silent about it (see the note at
-      the top of this file). Its pin is unchanged and unverified by this slice: 6.0.0 was current when
-      it was last checked by hand, on 2026-08-02, and nothing here re-checked it.
-    -->
-    <PackageVersion Include="xunit.v3" Version="4.0.3" />
-    <PackageVersion Include="NSubstitute" Version="6.0.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="NSubstitute" Version="6.2.0" />
   </ItemGroup>
 
   <ItemGroup Label="Integration tests (MyRestaurant.DataAccess.Tests)">
@@ -2419,38 +2396,11 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
          projects. It replaces the module's readiness probe, which runs `pg_isready` through the
          engine's exec endpoint, with a connection opened from the host — and puts a deadline on the
          start, because the probe it replaces had none (F-130). -->
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
-  </ItemGroup>
-
-  <ItemGroup Label="Transitive pins (F-74)">
-    <!--
-      SSH.NET is not referenced by anything in this tree. Testcontainers pins it at 2025.1.0 and
-      Testcontainers.PostgreSql pulls it into both test projects, which is why NU1903 printed twice on
-      every restore. CentralPackageTransitivePinningEnabled is true in Directory.Build.props, so this one
-      line promotes the transitive dependency to the patched release; nothing else changes.
-
-      GHSA-q939-rpr3-3284 / CVE-2026-48798, high, CVSS 7.1, published 2026-08-12. ScpClient's recursive
-      download writes files using names the remote server supplies, without checking that the result stays
-      inside the requested directory, so a malicious or man-in-the-middle SCP server can write anywhere the
-      client process can. Vulnerable at 2025.1.0 and below; first patched in 2026.0.0.
-
-      Three things make this a pin rather than a suppression, and the third is why it is worth a line at
-      all. (1) The vulnerable API is unreachable here: ScpClient appears nowhere in
-      testcontainers/testcontainers-dotnet, and nothing in this tree names Renci, SshNet, ScpClient or
-      SftpClient. (2) 2026.0.0's release notes state no known breaking changes against 2025.1.0, and the
-      data-access suite exercises Testcontainers against a real database on every run, so the claim is
-      tested rather than trusted. (3) An advisory that prints on every restore is an advisory nobody reads,
-      which is the same reasoning Directory.Build.props uses for keeping NU1901-NU1904 out of
-      TreatWarningsAsErrors — the warning has to stay meaningful for the next one to be heard.
-
-      2026.0.0 also adds a net10.0 target framework, which 2025.1.0 does not have; that is the asset
-      both test projects resolve, on net11.0 as they did on net10.0.
-    -->
-    <PackageVersion Include="SSH.NET" Version="2026.0.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
   </ItemGroup>
 
   <ItemGroup Label="End-to-end tests (MyRestaurant.EndToEnd.Tests)">
-    <PackageVersion Include="Microsoft.Playwright" Version="1.64.1" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
   </ItemGroup>
 
 </Project>
@@ -91341,9 +91291,9 @@ internal sealed class PostgreSqlTestServer : IAsyncDisposable
 # DUMP SUMMARY
 ################################################################################
   Files dumped   : 391
-  Total size     : 3.5 MiB (3682332 bytes)
+  Total size     : 3.5 MiB (3678707 bytes)
   Output file    : /home/kushal/src/dotnet/myrestaurant/docs/llm/dump.txt
-  Completed at   : 2026-12-09T19:28:05-05:00
+  Completed at   : 2026-12-09T19:54:32-05:00
 ################################################################################
 # END OF DUMP
 ################################################################################
