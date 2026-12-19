@@ -98,7 +98,6 @@ Download .NET:
 
 
 
-
 08
 21
 
@@ -1399,3 +1398,505 @@ Everything else—including leaving `Dependabot` on `docker` for major tag bumps
 
 
 
+claude-110
+1,400 lines
+dump
+42,705 lines
+dump
+
+On a sister project, my blazor playground we explored a potential gap and mitigation. 
+Please review the discussion 
+and implement something similar here as well 
+the ability to schedule would be especially nice 
+ideally 
+the virginia server will run BOTH projects at the same time 
+as always 
+review all the notes and all the dump 
+Please review the following, do your own thorough analysis, determine if any change is necessary AND warranted 
+and only if you make a change based on your own determination, not blindly following whatever is below 
+also there might be nuget packages and github actions 
+and other dependencies that we can upgrade to latest stable as well
+upgrade them all 
+as we do all of this 
+please be mindful to use best engineering practices 
+and solid principles 
+Use your best judgment
+If only a few files (under five or there about) need to change, give me the full path of the files that need to change and the FULL file 
+if there are a lot of files that need to change 
+Delivery
+    Whole project as one tar.gz, unambiguous file placement
+    do not include any file that has not changed 
+    Any files to delete on updates called out explicitly
+remember for any code files you touch, remember to strip any and all code comments 
+and do not add any more code comments 
+also I have good news. dotnet 11 has landed on the fedora repos so we don't need rc anymore and can use full stable version here as well
+/home/kushal/src/dotnet/myrestaurant
+Sat Dec 19 09:54:59 AM EST 2026
+.NET SDK:
+ Version:           11.0.100
+ Commit:            297acf930f
+ Workload version:  11.0.101.1
+ MSBuild version:   18.12.2-1.26529.118+297acf930
+
+Runtime Environment:
+ OS Name:     fedora
+ OS Version:  45
+ OS Platform: Linux
+ RID:         fedora.45-x64
+ Base Path:   /usr/lib64/dotnet/sdk/11.0.100
+
+.NET workloads installed:
+ [android]
+   Installation Source: SDK 11.0.100
+   Manifest Version:    37.2.65/11.0.100
+   Manifest Path:       /home/kushal/.dotnet/sdk-manifests/11.0.100/microsoft.net.sdk.android/37.2.65/WorkloadManifest.json
+   Install Type:        FileBased
+
+Configured to use workload sets when installing new manifests.
+
+Host:
+  Version:      11.0.0
+  Architecture: x64
+  Commit:       297acf930f
+
+.NET SDKs installed:
+  10.0.115 [/usr/lib64/dotnet/sdk]
+  11.0.100 [/usr/lib64/dotnet/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.AspNetCore.App 11.0.0 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.0 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /home/kushal/src/dotnet/myrestaurant/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+
+Opening memory files and two large dumps.
+
+I'll go through the playground discussion, both dumps and the project notes, then work out what MyRestaurant actually needs and build the changes.
+
+Request
+cat > /home/claude/tools/split2.py <<'EOF'
+import sys, re, hashlib, os
+src, out = sys.argv[1], sys.argv[2]
+data = open(src,'rb').read()
+pat = re.compile(rb'={80}\nFILE:\s+([^\n]+)\nSIZE:[^\(]*\((\d+) bytes\)\nLINES:[^\n]*\nSHA256:\s+([0-9a-f]+)\nMODIFIED:[^\n]*\n={80}\n\n')
+ok=bad=0
+for m in pat.finditer(data):
+    rel=m.group(1).decode().strip(); size=int(m.group(2)); sha=m.group(3).decode()
+    body=data[m.end():m.end()+size]
+    if hashlib.sha256(body).hexdigest()==sha:
+        p=os.path.join(out,rel); os.makedirs(os.path.dirname(p) or out,exist_ok=True); open(p,'wb').write(body); ok+=1
+    else: bad+=1; print("MISMATCH",rel)
+print("ok",ok,"bad",bad)
+EOF
+python3 -I /home/claude/tools/split2.py /mnt/user-data/uploads/8a917cf3-dump.txt /home/claude/pg
+cd /home/claude/mr; ls -la; ls scripts docs .github .github/workflows; cat global.json Containerfile compose.yaml 2>/dev/null; ls deploy* 2>/dev/null
+Error
+Exit code 2
+ok 397 bad 0
+total 184
+drwxr-xr-x  7 root root  4096 Dec 19 10:08 .
+drwxr-xr-x 11 root root  4096 Dec 19 10:08 ..
+-rw-r--r--  1 root root  2409 Dec 19 10:08 .dockerignore
+-rw-r--r--  1 root root   882 Dec 19 10:08 .editorconfig
+-rw-r--r--  1 root root 11662 Dec 19 10:08 .env.example
+drwxr-xr-x  3 root root  4096 Dec 19 10:08 .github
+-rw-r--r--  1 root root   752 Dec 19 10:08 .gitignore
+-rw-r--r--  1 root root  3298 Dec 19 10:08 CONTRIBUTING.md
+-rw-r--r--  1 root root   716 Dec 19 10:08 Caddyfile
+-rw-r--r--  1 root root  6307 Dec 19 10:08 Containerfile
+-rw-r--r--  1 root root  4365 Dec 19 10:08 Directory.Build.props
+-rw-r--r--  1 root root  5088 Dec 19 10:08 Directory.Packages.props
+-rw-r--r--  1 root root  1141 Dec 19 10:08 MyRestaurant.slnx
+-rw-r--r--  1 root root 38998 Dec 19 10:08 README.md
+-rw-r--r--  1 root root  7076 Dec 19 10:08 SECURITY.md
+-rw-r--r--  1 root root  3175 Dec 19 10:08 _CHANGES.md
+-rw-r--r--  1 root root  9439 Dec 19 10:08 compose.yaml
+drwxr-xr-x  3 root root  4096 Dec 19 10:08 docs
+-rw-r--r--  1 root root 14438 Dec 19 10:08 export.sh
+-rw-r--r--  1 root root   183 Dec 19 10:08 global.json
+-rw-r--r--  1 root root 10615 Dec 19 10:08 run.sh
+drwxr-xr-x  2 root root  4096 Dec 19 10:08 scripts
+drwxr-xr-x  5 root root  4096 Dec 19 10:08 src
+drwxr-xr-x  7 root root  4096 Dec 19 10:08 tests
+.github:
+dependabot.yml
+workflows
+
+.github/workflows:
+ci.yml
+release.yml
+
+docs:
+BUILD_PROGRESS.md
+DOCUMENTATION_REVIEW.md
+MENU_AND_HANDHELD_PLAN.md
+OPERATIONS.md
+REQUIREMENTS.md
+TECHNICAL_SPECIFICATION.md
+adr
+
+scripts:
+backup.sh
+check_compose_substitution.sh
+check_repository.sh
+check_tree.sh
+ci_local.sh
+dev_instance.sh
+quick_tunnel.sh
+restore.sh
+restore_drill.sh
+{
+  "sdk": {
+    "version": "11.0.100-rc.3.26522.148",
+    "rollForward": "latestMinor",
+    "allowPrerelease": true
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}
+# syntax=docker/dockerfile:1
+#
+# Multi-stage build for the web application (TECHNICAL_SPECIFICATION §14.1, BUILD_PROGRESS).
+#   * build stage: the .NET SDK restores and publishes a Release build;
+#   * runtime stage: the smaller ASP.NET runtime image, plus tzdata (the app resolves
+#     RESTAURANT_TIME_ZONE through TimeZoneInfo — globalization is NOT invariant) and curl
+#     (the compose healthchecks call /healthz/* with it).
+#
+# Build context is the repository root so Central Package Management files resolve during restore —
+# but `.dockerignore` reduces that root to an allow-list first, and the guard below asserts that it
+# did. See F-45: for the life of this file, `COPY . .` meant the entire working tree, including
+# `.git`, `docs/llm/`, every test project, and — on a host that had ever taken a backup or run the
+# application — `.env`, the Data Protection key ring, and the `-dataprotection.tar` that
+# OPERATIONS §8 calls the key material in the clear.
+
+# ---- build -------------------------------------------------------------------------------------
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /source
+
+# What this build is (TECHNICAL_SPECIFICATION §11.9). VERSION defaults to Directory.Build.props'
+# VersionPrefix so a plain `podman build` with no arguments still produces something coherent;
+# SOURCE_REVISION is empty unless a pipeline supplies it, and an empty one is reported as "not
+# recorded" rather than guessed at. Both are ARGs rather than a file in the tree because the tree
+# does not know its own commit — git metadata is not in the build context, and the .NET SDK only
+# appends SourceRevisionId by itself when SourceLink is installed to set
+# SourceControlInformationFeatureSupported, which is a package dependency for one string.
+ARG VERSION=1.0.0
+ARG SOURCE_REVISION=
+
+# Copy the allow-listed context. (Layer caching could be tightened by copying the *.csproj and
+# Directory.*.props first and restoring before the rest — deferred; correctness first.)
+COPY . .
+
+# The context is what `.dockerignore` says it is — asserted, not assumed.
+#
+# An ignore-file is an instruction to a tool, and instructions can be renamed, superseded by a
+# `.contain
+Output truncated
+Reviewing the build progress and project scripts.
+Checking package registry access from the shell.
+Retrying a GitHub API read without the token.
+Read nuget.org
+https://www.nuget.org/packages/Npgsql
+Read nuget.org
+https://www.nuget.org/packages/Dapper
+Read nuget.org
+https://www.nuget.org/packages/OpenTelemetry
+Read nuget.org
+https://www.nuget.org/packages/xunit.v3
+Read nuget.org
+https://www.nuget.org/packages/Testcontainers.PostgreSql
+Read nuget.org
+https://www.nuget.org/packages/Microsoft.Playwright
+Checking the remaining package versions.
+Read nuget.org
+https://www.nuget.org/packages/dbup-postgresql
+Read nuget.org
+https://www.nuget.org/packages/Net.Codecrete.QrCodeGenerator
+Read nuget.org
+https://www.nuget.org/packages/NSubstitute
+Read nuget.org
+https://www.nuget.org/packages/OpenTelemetry.Exporter.OpenTelemetryProtocol
+Read nuget.org
+https://www.nuget.org/packages/Konscious.Security.Cryptography.Argon2
+Read nuget.org
+https://www.nuget.org/packages/Npgsql.OpenTelemetry
+Checking whether NuGet packages are up to date.
+Read github.com
+https://github.com/actions/checkout/releases
+Read github.com
+https://github.com/actions/setup-dotnet/releases
+Read github.com
+https://github.com/actions/cache/releases
+Failed
+Read github.com
+https://github.com/actions/upload-artifact/releases
+Read github.com
+https://github.com/docker/build-push-action/releases
+Read github.com
+https://github.com/docker/metadata-action/releases
+Keeping the tunnel target default line intact.
+Checking the appendix for the missing requirement row.
+Now the edits to the script, top to bottom.
+Weighing whether to strip a shellcheck directive.
+Checking how containers are recreated and labeled.
+Tracing a label-matching bug in the stub.
+Checking whether CI config comments are relied on.
+Checking how the contract test counts invocations.
+Now the README edits.
+Checking whether the README has a markdown table test.
+Updating the requirements file's revision tag.
+Checking the appendix row ordering.
+Checking the findings tracker's resolved-items count.
+Checking the table and code formatting.
+Preparing the changelog and running the repository checks.
+Checking whether the build tools are available.
+Checking file permissions before extracting over the existing script.
+Writing the closing summary and noting what was blocked.
+
+MyRestaurant had the same gap as the playground, and it was a bit worse here. I've built the fix and the timer you asked for. It's in myrestaurant-slice-77.tar.gz: 10 changed files, nothing to delete or add. Nothing ran on a real podman or systemd, and nothing .NET was compiled.
+
+What I found
+Images never updated. dev_instance.sh runs four images by tags that get rebuilt in place (sdk:11.0, aspnet:11.0, postgres:17-alpine, cloudflared:latest). Podman only pulls a tag it doesn't have, so the host kept its first copy of each indefinitely, reboots included.
+The playground's way of replacing one container doesn't work here. I read the podman-compose 1.3.0 source. Its --no-deps flag doesn't reach the code that stops containers, so up -d --force-recreate --no-deps web would restart postgres too. The script now stops and removes only the changed container through podman directly, keeping its volumes, and then runs the normal up -d.
+A docs claim was false. OPERATIONS §10a said a reboot keeps the tunnel URL. It never did: the tunnel container has no restart policy, and a restarted quick tunnel gets a new hostname anyway. I corrected it and recorded it as F-133.
+What changed
+scripts/dev_instance.sh
+up checks the registries first. An unchanged image costs one manifest request and no download, and the build cache is kept. An unreachable registry is a warning, not a failure.
+Only containers whose image actually changed are replaced. The tunnel, and so the URL, changes only when cloudflared itself updated.
+New flag --no-pull skips the check.
+New schedule / unschedule commands manage a systemd user timer that runs up 4 minutes after boot and at 05:15 nightly. The playground uses 2 minutes and 04:30, so the two builds on virginia don't compete. The timer never runs git pull.
+up, down and reset share a lock kept outside the checkout, so a git pull replacing the script can't break it.
+Comments are gone. The help text is now printed from a here-document.
+global.json: the minimum SDK is now 11.0.100, and prereleases are refused.
+ci.yml: comments stripped, because one of them described the release-candidate setup. I checked that the parsed workflow is otherwise identical.
+Docs: README, OPERATIONS §10a, the spec (v1.62), requirements (rev 8), the F-133 ledger entry, BUILD_PROGRESS Slice 77 and _CHANGES.md.
+Where I disagree with Gemini
+Pruning old images: I left it out, as in the playground. It would act on both projects' images and can wipe their build caches. Superseded images do pile up, and OPERATIONS now says so.
+Not recreating postgres for a web-only change: Gemini was right, and that's how it works now.
+Moving the lock to a fixed path: also right, and done.
+Dependencies
+NuGet: every package is already the latest stable on nuget.org.
+GitHub Actions: checkout, setup-dotnet, upload-artifact, build-push-action and metadata-action are on their newest major versions. I couldn't read the release pages for cache, login-action or setup-buildx-action; Dependabot's weekly check covers them.
+PostgreSQL: stays on 17. Moving to 18 means a dump and restore of your data, so it should be its own deliberate step.
+GitHub token: auto mode blocked using your token, so I checked versions on the public nuget.org and GitHub pages instead.
+Testing
+
+I ran the script against fake podman, podman-compose and systemctl commands. These worked as intended:
+
+no change
+a newer postgres image
+a new web build
+a newer cloudflared
+an unreachable registry
+the lock making a second run wait, and giving up when told to
+schedule and unschedule
+
+The repository's tree and governance checks pass, and so does my emulation of the Markdown table check. Expected test count stays at 1332.
+
+On virginia
+
+After extracting, run scripts/dev_instance.sh, then scripts/dev_instance.sh schedule, then sudo loginctl enable-linger kushal. The first run may rebuild and replace containers once. Then check the timer with scripts/dev_instance.sh status.
+
+The project notes I keep were two slices behind (they said Slice 74 / v1.59); the tree is at Slice 76 / v1.61, and I worked from the tree.
+
+Myrestaurant slice 77.tar
+GZ
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+I'll go through the playground discussion, both dumps and the project notes, then work out what MyRestaurant actually needs and build the changes.
+
+Now the edits to the script, top to bottom.
+
+Now the README edits.
+
+MyRestaurant had the same gap as the playground, and it was a bit worse here. I've built the fix and the timer you asked for. It's in **myrestaurant-slice-77.tar.gz**: 10 changed files, nothing to delete or add. Nothing ran on a real podman or systemd, and nothing .NET was compiled.
+
+## What I found
+
+- **Images never updated.** `dev_instance.sh` runs four images by tags that get rebuilt in place (`sdk:11.0`, `aspnet:11.0`, `postgres:17-alpine`, `cloudflared:latest`). Podman only pulls a tag it doesn't have, so the host kept its first copy of each indefinitely, reboots included.
+- **The playground's way of replacing one container doesn't work here.** I read the podman-compose 1.3.0 source. Its `--no-deps` flag doesn't reach the code that stops containers, so `up -d --force-recreate --no-deps web` would restart postgres too. The script now stops and removes only the changed container through podman directly, keeping its volumes, and then runs the normal `up -d`.
+- **A docs claim was false.** OPERATIONS §10a said a reboot keeps the tunnel URL. It never did: the tunnel container has no restart policy, and a restarted quick tunnel gets a new hostname anyway. I corrected it and recorded it as F-133.
+
+## What changed
+
+- **`scripts/dev_instance.sh`**
+  - `up` checks the registries first. An unchanged image costs one manifest request and no download, and the build cache is kept. An unreachable registry is a warning, not a failure.
+  - Only containers whose image actually changed are replaced. The tunnel, and so the URL, changes only when cloudflared itself updated.
+  - New flag `--no-pull` skips the check.
+  - New `schedule` / `unschedule` commands manage a systemd user timer that runs `up` 4 minutes after boot and at 05:15 nightly. The playground uses 2 minutes and 04:30, so the two builds on virginia don't compete. The timer never runs `git pull`.
+  - `up`, `down` and `reset` share a lock kept outside the checkout, so a `git pull` replacing the script can't break it.
+  - Comments are gone. The help text is now printed from a here-document.
+- **`global.json`:** the minimum SDK is now `11.0.100`, and prereleases are refused.
+- **`ci.yml`:** comments stripped, because one of them described the release-candidate setup. I checked that the parsed workflow is otherwise identical.
+- **Docs:** README, OPERATIONS §10a, the spec (v1.62), requirements (rev 8), the F-133 ledger entry, BUILD_PROGRESS Slice 77 and `_CHANGES.md`.
+
+## Where I disagree with Gemini
+
+- **Pruning old images:** I left it out, as in the playground. It would act on both projects' images and can wipe their build caches. Superseded images do pile up, and OPERATIONS now says so.
+- **Not recreating postgres for a web-only change:** Gemini was right, and that's how it works now.
+- **Moving the lock to a fixed path:** also right, and done.
+
+## Dependencies
+
+- **NuGet:** every package is already the latest stable on nuget.org.
+- **GitHub Actions:** checkout, setup-dotnet, upload-artifact, build-push-action and metadata-action are on their newest major versions. I couldn't read the release pages for `cache`, `login-action` or `setup-buildx-action`; Dependabot's weekly check covers them.
+- **PostgreSQL:** stays on 17. Moving to 18 means a dump and restore of your data, so it should be its own deliberate step.
+- **GitHub token:** auto mode blocked using your token, so I checked versions on the public nuget.org and GitHub pages instead.
+
+## Testing
+
+I ran the script against fake podman, podman-compose and systemctl commands. These worked as intended:
+- no change
+- a newer postgres image
+- a new web build
+- a newer cloudflared
+- an unreachable registry
+- the lock making a second run wait, and giving up when told to
+- `schedule` and `unschedule`
+
+The repository's tree and governance checks pass, and so does my emulation of the Markdown table check. Expected test count stays at **1332**.
+
+## On virginia
+
+After extracting, run `scripts/dev_instance.sh`, then `scripts/dev_instance.sh schedule`, then `sudo loginctl enable-linger kushal`. The first run may rebuild and replace containers once. Then check the timer with `scripts/dev_instance.sh status`.
+
+The project notes I keep were two slices behind (they said Slice 74 / v1.59); the tree is at Slice 76 / v1.61, and I worked from the tree.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+29
+25
