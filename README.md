@@ -67,10 +67,10 @@ the web layer depends on data-access and the domain; the domain depends on nothi
 
 ## Prerequisites
 
-- A .NET 11 SDK. `global.json` names a floor rather than a pin — the last release candidate,
-  `11.0.100-rc.3`, with `rollForward: latestMinor` — so the stable SDK satisfies it and so does a
-  distribution that has not packaged the stable SDK yet. CI and the Containerfile build with the
-  stable one. Needed to build, test, or run on the host; **not** needed to run the containers,
+- A .NET 11 SDK. `global.json` names a floor rather than a pin — the first stable release,
+  `11.0.100`, with `rollForward: latestMinor` and no prereleases — so any stable 11 SDK satisfies
+  it. CI and the Containerfile build with the newest stable 11.0 SDK. Needed to build, test, or
+  run on the host; **not** needed to run the containers,
   since the Containerfile builds inside the SDK image (see `scripts/dev_instance.sh`).
 - A container engine — rootless **Podman** is the primary target; Docker works too.
 - For integration tests, the container engine's API socket must be reachable (see *Testing*). For
@@ -341,6 +341,7 @@ scripts/dev_instance.sh logs       # the application's log (postgres and tunnel 
 scripts/dev_instance.sh diagnose   # both logs at once, with a key for reading them
 scripts/dev_instance.sh down       # the only thing that closes the tunnel; keeps the volumes
 scripts/dev_instance.sh reset      # down, and destroy the volumes — the database and the key ring
+scripts/dev_instance.sh schedule   # run 'up' after every boot and nightly; 'unschedule' removes it
 ```
 
 It runs `cloudflared` as a detached container rather than a child process, which is what lets it
@@ -348,6 +349,15 @@ return to the prompt; builds the image *before* announcing a URL, so the hostnam
 minutes ahead of anything that answers it; and **reuses the hostname on a re-run**, because passkeys
 are bound to it and a fresh random subdomain would discard every one. `--new-url` is how you ask for
 a new hostname on purpose. See OPERATIONS §10a.
+
+`up` also keeps the images current (**F-133**). Every tag it runs floats — `sdk:11.0`, `aspnet:11.0`,
+`postgres:17-alpine`, `cloudflared:latest` — and an engine only pulls a tag it does not have, so a
+security rebuild under the same tag never reached a host that already had one. `up` now asks the
+registries first; an unchanged image is a manifest request and no download, and the build cache is
+kept. A container whose image changed is replaced, and only that one, because Debian's
+podman-compose recreates nothing for a new image under an old tag. `schedule` installs a systemd user
+timer that runs `up` after every boot and nightly, which also brings the site back after a reboot,
+when Podman restarts nothing by itself. It never runs `git pull`.
 
 Every compose command it runs is under a deadline, and that is not belt-and-braces — the first
 version of this script hung forever on its first real run (**F-53**). Not in the script: inside

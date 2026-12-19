@@ -1,51 +1,49 @@
-# Slice 76 — the first run, and the sum it counted differently
+# Slice 77 — the images nobody asked about, and the SDK that stopped being a candidate
 
-Extract at the repository root. Spec goes to **v1.61**. Findings floor moves to **F-132**.
+Extract at the repository root. Spec goes to **v1.62**, requirements to **revision 8**. Findings floor moves to **F-133**.
 
 ## Files in this archive
 
-This archive is the delta against commit `934669a` (your tree as of the last dump, which matched what was delivered byte for byte).
+This archive is the delta against commit `13727a1` (your tree as of the last dump, which matches the Slice 76 delivery).
 
 | Path | State |
 |---|---|
-| `tests/MyRestaurant.EndToEnd.Tests/Harness/DisplayJourneys.cs` | changed — `PairAsync` waits for the URL to commit and the table surface to attach; the catch also takes `TimeoutException` |
-| `docs/BUILD_PROGRESS.md` | changed — the Slice 76 narrative records both runs |
-| `docs/DOCUMENTATION_REVIEW.md` | changed — one residual |
+| `scripts/dev_instance.sh` | changed — `up` pulls newer images and replaces only changed containers; `--no-pull`; `schedule` and `unschedule`; a lock for `up`, `down` and `reset`; comments removed, help is a here-document |
+| `global.json` | changed — floor `11.0.100`, no prereleases |
+| `.github/workflows/ci.yml` | changed — comments removed; parsed structure identical |
+| `README.md` | changed — prerequisites and the dev instance section |
+| `docs/OPERATIONS.md` | changed — §10a: image updates, the timer, a second project on the host, a corrected reboot claim |
+| `docs/TECHNICAL_SPECIFICATION.md` | changed — v1.62, §14.3a, F-133 register row |
+| `docs/REQUIREMENTS.md` | changed — revision 8, §2 runtime row |
+| `docs/DOCUMENTATION_REVIEW.md` | changed — F-133 |
+| `docs/BUILD_PROGRESS.md` | changed — Slice 77 |
 | `_CHANGES.md` | changed (this file) |
 
 **Files to DELETE: none. Files to ADD: none.**
 
 ## Expected test count
 
-**1332 — unchanged**, and this time expected to be 1332 passed. §16.4's census stays at **49** over a floor of 37. End-to-end scenarios stay at **21**.
+**1332 — unchanged.** §16.4's census stays at **49** over a floor of 37. End-to-end scenarios stay at **21**.
 
-## What the latest run showed
+## On virginia
 
-- `dotnet test`: **1332 of 1332** on rc3 and Podman 6.1.3.
-- `scripts/ci_local.sh --with-all --with-e2e`: all nine gates green, strict build with no warnings, no outdated or vulnerable packages.
-- The end-to-end suite passed in both of those. The last stand-alone end-to-end run failed one scenario: pairing a display timed out waiting for the browser's `load` event after the page had already arrived. That is the one code change here.
+```bash
+cd ~/src/myrestaurant && git pull
+[ -f .env ] || cp .env.example .env
+scripts/dev_instance.sh
+scripts/dev_instance.sh schedule
+sudo loginctl enable-linger "$USER"
+```
 
-## What the Slice 75 run showed
-
-Your tree matched the Slice 75 archive byte for byte, so nothing below is an extraction mistake.
-
-- It compiled on `11.0.100-rc.3`, `closed record class` included.
-- The hang is gone: the data-access assembly finished in 26 seconds on Podman 6, and all 21 end-to-end scenarios passed in both runs.
-- **132 failures, one cause:** `53300: sorry, too many clients already`. The single shared server was my change and it was wrong — every class leaves connection pools behind, and they added up past the server's limit.
-- **`ci_local.sh` stopped at the strict build:** `CS0618`, `EditContext.Validate()` is obsolete in .NET 11. A warning in a plain build, an error in CI.
-- The `NETSDK1005` errors at the top are `dotnet clean` running before `dotnet restore` on a tree whose target framework had just changed. They are not a defect and will not recur.
-
-## What landed
-
-**One server per test class again.** That is the arrangement that ran green before; the probe from the host, the five-minute deadline and the single builder from Slice 75 all stay. A first timeout now fails every later start immediately, so a dead engine costs one deadline rather than one per class.
-
-**`SignIn.razor`** awaits `ValidateAsync()`.
-
-## Not verified
-
-The pairing change has not run. Why the `load` event never came is not known; the other journeys that wait the same way have never failed and are left alone.
+The first `up` after this change pulls whatever has moved under the four tags since the host last pulled them, so it may rebuild and replace containers once. The timer runs four minutes after boot and at 05:15, apart from My Blazor Playground's two minutes and 04:30.
 
 ## Veto points
 
-1. **The pairing wait.** To reverse, put `PageWaitForURLOptions { Timeout = 30_000 }` back and delete the surface wait; the scenario's own `WaitForLiveSurfaceAsync` is unaffected either way.
-2. **Sharing a server** is now forbidden by §16.2. Reopening it means measuring the pools first, in a slice of its own.
+1. **The tunnel is replaced when cloudflared has a newer image**, which changes the URL and orphans passkeys registered on the old one. To keep the URL instead, delete the `tunnel_is_outdated` block before the `--new-url` check in `up`.
+2. **Nightly at 05:15.** `DEV_INSTANCE_SCHEDULE_CALENDAR` and `DEV_INSTANCE_SCHEDULE_BOOT_DELAY` change it when you run `schedule`.
+3. **No automatic prune.** Superseded images stay on disk until you run `podman image prune`.
+4. **`ci.yml` without comments.** Reverting is restoring the file from `13727a1`; the reason for `dotnet-version: "11.0.x"` is now in nothing but git history.
+
+## Not verified
+
+Nothing ran on a real engine or a real systemd. The script was run against stubs for every path above, and `bash -n` and `shellcheck --severity=style` are clean. Nothing .NET was compiled.

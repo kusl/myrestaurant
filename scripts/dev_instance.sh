@@ -1,27 +1,41 @@
 #!/usr/bin/env bash
-#
-# A long-lived demo instance behind a Cloudflare quick tunnel, on a host with no .NET SDK
-# (TECHNICAL_SPECIFICATION §14.3a, ADR-0004, ADR-0005). Everything runs in containers; this
-# script exits and leaves them running.
-#
-#   scripts/dev_instance.sh              bring it up, prove it answers, print the URL, EXIT
-#   scripts/dev_instance.sh up           the same thing, said out loud
-#   scripts/dev_instance.sh url          print the current public URL and nothing else
-#   scripts/dev_instance.sh status       what is running, and where
-#   scripts/dev_instance.sh logs [what]  one container's log: web (default), postgres, or tunnel
-#   scripts/dev_instance.sh diagnose     why it is not serving: both logs, and how to read them
-#   scripts/dev_instance.sh down         stop the tunnel and the stack, KEEPING the named volumes
-#   scripts/dev_instance.sh reset        down, and then DESTROY the named volumes
-#   scripts/dev_instance.sh --help       this text
-#
-# Flags:  --no-build  --no-cache  --new-url  --follow/-f  --tail N  --yes
-#
-# A quick tunnel's hostname rotates per run, so passkeys registered on one URL do not carry to
-# the next. Never bootstrap a real instance through one (§3.6, §14.3).
-#
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+SELF="${PWD}/scripts/dev_instance.sh"
+ORIGINAL_ARGUMENTS=("$@")
+
+usage() {
+    cat <<'USAGE'
+A long-lived demo instance behind a Cloudflare quick tunnel, on a host with no .NET SDK
+(TECHNICAL_SPECIFICATION §14.3a, ADR-0004, ADR-0005). Everything runs in containers; this
+script exits and leaves them running.
+
+  scripts/dev_instance.sh              bring it up, prove it answers, print the URL, EXIT
+  scripts/dev_instance.sh up           the same thing, said out loud
+  scripts/dev_instance.sh url          print the current public URL and nothing else
+  scripts/dev_instance.sh status       what is running, and where
+  scripts/dev_instance.sh logs [what]  one container's log: web (default), postgres, or tunnel
+  scripts/dev_instance.sh diagnose     why it is not serving: both logs, and how to read them
+  scripts/dev_instance.sh down         stop the tunnel and the stack, KEEPING the named volumes
+  scripts/dev_instance.sh reset        down, and then DESTROY the named volumes
+  scripts/dev_instance.sh schedule     run 'up' after every boot and nightly (systemd user timer)
+  scripts/dev_instance.sh unschedule   remove that timer; whatever is running keeps running
+  scripts/dev_instance.sh --help       this text
+
+Flags:  --no-build  --no-cache  --no-pull  --new-url  --follow/-f  --tail N  --yes
+
+'up' first asks the registries for newer builds of the images it runs under the same tags: the
+two .NET base images the Containerfile names, postgres, and cloudflared. An unchanged image costs
+a manifest request and no download. A container whose image changed is replaced, and only that
+one. --no-pull skips the question; an unreachable registry is a warning, not a failure.
+
+A quick tunnel's hostname rotates whenever the tunnel container is replaced: on --new-url, when
+it is not running (after a reboot, always), and when cloudflared has a newer image. Passkeys
+registered on one URL do not carry to the next. Never bootstrap a real instance through one
+(§3.6, §14.3).
+USAGE
+}
 
 log()  { printf '[dev-instance] %s\n' "$*" >&2; }
 warn() { printf '[dev-instance] warning: %s\n' "$*" >&2; }
@@ -31,6 +45,7 @@ COMMAND="up"
 COMMAND_GIVEN=0
 NO_BUILD=0
 NO_CACHE=0
+NO_PULL=0
 NEW_URL=0
 FOLLOW=0
 ASSUME_YES=0
@@ -39,7 +54,7 @@ TAIL_LINES=""
 
 while (( $# > 0 )); do
     case "$1" in
-        up | url | status | logs | diagnose | down | reset)
+        up | url | status | logs | diagnose | down | reset | schedule | unschedule)
             if (( COMMAND_GIVEN )); then
                 die "'$COMMAND' and '$1' are both commands; give one (try --help)."
             fi
@@ -58,6 +73,7 @@ while (( $# > 0 )); do
             ;;
         --no-build)      NO_BUILD=1 ;;
         --no-cache)      NO_CACHE=1 ;;
+        --no-pull)       NO_PULL=1 ;;
         --new-url)       NEW_URL=1 ;;
         --follow | -f)   FOLLOW=1 ;;
         --yes | -y)      ASSUME_YES=1 ;;
@@ -72,7 +88,7 @@ while (( $# > 0 )); do
             TAIL_LINES="${1#--tail=}"
             ;;
         --help | -h)
-            awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+            usage
             exit 0
             ;;
         *)
@@ -104,8 +120,33 @@ TUNNEL_CONTAINER="${DEV_INSTANCE_TUNNEL_CONTAINER:-myrestaurant_quicktunnel}"
 CLOUDFLARED_IMAGE="${CLOUDFLARED_IMAGE:-docker.io/cloudflare/cloudflared:latest}"
 STATE_DIRECTORY="${DEV_INSTANCE_STATE_DIRECTORY:-${XDG_STATE_HOME:-${HOME}/.local/state}/myrestaurant}"
 STATE_FILE="${STATE_DIRECTORY}/dev-instance.env"
+LOCK_FILE="${STATE_DIRECTORY}/dev-instance.lock"
+LOCK_WAIT="${DEV_INSTANCE_LOCK_WAIT:-7200}"
+SCHEDULE_UNIT="myrestaurant-dev-instance"
+SCHEDULE_DIRECTORY="${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user"
+SCHEDULE_BOOT_DELAY="${DEV_INSTANCE_SCHEDULE_BOOT_DELAY:-4min}"
+SCHEDULE_CALENDAR="${DEV_INSTANCE_SCHEDULE_CALENDAR:-*-*-* 05:15:00}"
 
 PUBLIC_URL=""
+
+case "$COMMAND" in
+    up | down | reset)
+        if [[ -z "${DEV_INSTANCE_LOCKED:-}" ]] && command -v flock >/dev/null 2>&1; then
+            mkdir -p "$STATE_DIRECTORY"
+            export DEV_INSTANCE_LOCKED=1
+            if ! flock --nonblock "$LOCK_FILE" true; then
+                log "another run of up, down or reset holds ${LOCK_FILE}; waiting up to ${LOCK_WAIT}s for it."
+            fi
+            lock_result=0
+            flock --close --timeout "$LOCK_WAIT" --conflict-exit-code 75 "$LOCK_FILE" \
+                bash "$SELF" "${ORIGINAL_ARGUMENTS[@]}" || lock_result=$?
+            if (( lock_result == 75 )); then
+                die "${LOCK_FILE} was still held after ${LOCK_WAIT}s. Nothing was done."
+            fi
+            exit "$lock_result"
+        fi
+        ;;
+esac
 
 if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
     command -v "$CONTAINER_ENGINE" >/dev/null 2>&1 \
@@ -490,6 +531,128 @@ project_volumes() {
         | grep "^${PROJECT_NAME}_" || true
 }
 
+image_id() {
+    local value
+    value="$("$ENGINE" image inspect --format '{{.Id}}' "$1" 2>/dev/null || true)"
+    printf '%s\n' "${value#sha256:}"
+}
+
+container_image_id() {
+    local value
+    value="$("$ENGINE" inspect --format '{{.Image}}' "$1" 2>/dev/null || true)"
+    printf '%s\n' "${value#sha256:}"
+}
+
+container_image_reference() {
+    "$ENGINE" inspect --format '{{.Config.Image}}' "$1" 2>/dev/null || true
+}
+
+base_images() {
+    awk 'toupper($1) == "FROM" {
+            image = ""
+            for (i = 2; i <= NF; i++) if ($i !~ /^--/) { image = $i; break }
+            if (image != "" && !(image in stages)) print image
+            if (NF >= 4 && toupper($(NF - 1)) == "AS") stages[$NF] = 1
+        }' Containerfile
+}
+
+pull_images() {
+    local image
+    log "asking the registries for newer builds of the images this instance runs…"
+    log "  an unchanged image costs a manifest request and no download; the build cache stays."
+    while IFS= read -r image; do
+        [[ -n "$image" ]] || continue
+        if "$ENGINE" pull --quiet "$image" >/dev/null; then
+            log "  checked ${image}"
+        else
+            warn "could not check ${image}; the copy already on this host stays in use."
+        fi
+    done < <(base_images; printf '%s\n' "$CLOUDFLARED_IMAGE")
+
+    local pull_result=0
+    compose_guarded "$COMPOSE_WAIT" pull postgres >/dev/null || pull_result=$?
+    if (( pull_result == 0 )); then
+        log "  checked the postgres image"
+    else
+        warn "could not check the postgres image; the copy already on this host stays in use."
+    fi
+}
+
+image_is_newer() {
+    local running="$1" current="$2"
+    [[ -n "$running" && -n "$current" && "$running" != "$current" ]]
+}
+
+outdated_services() {
+    local service name reference
+    for service in postgres web; do
+        name="$(compose_container "$service")"
+        [[ -n "$name" ]] || continue
+        reference="$(container_image_reference "$name")"
+        if [[ -z "$reference" ]]; then
+            warn "could not read which image ${name} was created from; it is left as it is."
+            continue
+        fi
+        if image_is_newer "$(container_image_id "$name")" "$(image_id "$reference")"; then
+            printf '%s\n' "$service"
+        fi
+    done
+}
+
+replace_outdated_services() {
+    local service name
+    for service in "$@"; do
+        name="$(compose_container "$service")"
+        [[ -n "$name" ]] || continue
+        log "replacing ${name}: ${service} has a newer image under the same tag. Named volumes are kept."
+        "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
+        "$ENGINE" rm --force "$name" >/dev/null 2>&1 || true
+    done
+}
+
+tunnel_is_outdated() {
+    image_is_newer "$(container_image_id "$TUNNEL_CONTAINER")" "$(image_id "$CLOUDFLARED_IMAGE")"
+}
+
+scheduled() {
+    [[ -f "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.timer" ]]
+}
+
+warn_if_scheduled() {
+    if scheduled; then
+        warn "the timer from '$SELF schedule' runs 'up' again after the next boot and at ${SCHEDULE_CALENDAR}."
+        warn "  '$SELF unschedule' stops that."
+    fi
+    return 0
+}
+
+write_schedule() {
+    mkdir -p "$SCHEDULE_DIRECTORY"
+    cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service" <<UNIT
+[Unit]
+Description=MyRestaurant dev instance: newer images, a rebuild, and the site kept up
+
+[Service]
+Type=oneshot
+WorkingDirectory=${PWD}
+Environment=CONTAINER_ENGINE=${ENGINE}
+ExecStart=/usr/bin/env bash "${SELF}" up
+TimeoutStartSec=2h
+UNIT
+    cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.timer" <<UNIT
+[Unit]
+Description=Run ${SCHEDULE_UNIT}.service after boot and every night
+
+[Timer]
+OnBootSec=${SCHEDULE_BOOT_DELAY}
+OnCalendar=${SCHEDULE_CALENDAR}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+}
+
 case "$COMMAND" in
     url)
         if tunnel_is_running; then
@@ -542,6 +705,12 @@ case "$COMMAND" in
         compose_guarded "$COMPOSE_WAIT" ps || status_result=$?
         if (( status_result == 124 )); then
             report_deadline "$COMPOSE_WAIT" ps
+        fi
+
+        if scheduled && command -v systemctl >/dev/null 2>&1; then
+            echo
+            echo "schedule (systemd user timer ${SCHEDULE_UNIT}.timer):"
+            systemctl --user list-timers --all "${SCHEDULE_UNIT}.timer" --no-pager || true
         fi
         exit 0
         ;;
@@ -599,6 +768,7 @@ case "$COMMAND" in
         rm -f "$STATE_FILE" 2>/dev/null || true
         log "down. Named volumes are untouched: the database and the Data Protection key ring survive."
         log "  'reset' is what removes them, and it is the only thing that will."
+        warn_if_scheduled
         exit 0
         ;;
 
@@ -668,13 +838,44 @@ RESETWARNING
         rm -f "$STATE_FILE" 2>/dev/null || true
         log "reset. The next 'up' initialises an empty database and mints a new key ring."
         log "  /setup will be reachable again, because there are no administrators (§3.6)."
+        warn_if_scheduled
+        exit 0
+        ;;
+
+    schedule)
+        command -v systemctl >/dev/null 2>&1 \
+            || die "'schedule' installs a systemd user timer, and systemctl is not on this host."
+        [[ -f "compose.yaml" ]] || die "compose.yaml is not here; run this from a checkout of the repository."
+        write_schedule
+        systemctl --user daemon-reload
+        systemctl --user enable --now "${SCHEDULE_UNIT}.timer" >/dev/null
+        log "scheduled: '$SELF up' runs ${SCHEDULE_BOOT_DELAY} after every boot and at ${SCHEDULE_CALENDAR}."
+        log "  it deploys this checkout as it stands and never runs 'git pull'."
+        log "  each run:  journalctl --user -u ${SCHEDULE_UNIT}.service"
+        log "  now:       systemctl --user start ${SCHEDULE_UNIT}.service"
+        schedule_linger="unknown"
+        if command -v loginctl >/dev/null 2>&1; then
+            schedule_linger="$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || echo "unknown")"
+        fi
+        if [[ "$schedule_linger" != "yes" ]]; then
+            warn "lingering is not enabled for $(id -un), so the timer runs only while you are logged in,"
+            warn "  and the run after a reboot waits for your first login. One command fixes both:"
+            warn "     sudo loginctl enable-linger $(id -un)"
+        fi
+        exit 0
+        ;;
+
+    unschedule)
+        command -v systemctl >/dev/null 2>&1 \
+            || die "'unschedule' removes a systemd user timer, and systemctl is not on this host."
+        systemctl --user disable --now "${SCHEDULE_UNIT}.timer" >/dev/null 2>&1 || true
+        rm -f "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.timer" "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service"
+        systemctl --user daemon-reload
+        log "the timer is gone. Whatever is running keeps running; 'down' stops it."
         exit 0
         ;;
 esac
 
-# ---------------------------------------------------------------------------------------------------
-# 9. `up` — preflight
-# ---------------------------------------------------------------------------------------------------
 [[ -f "compose.yaml" ]] || die "compose.yaml is not here; run this from a checkout of the repository."
 
 if [[ ! -f ".env" ]]; then
@@ -687,8 +888,6 @@ if [[ ! -f ".env" ]]; then
     warn "  reachable by anything you do not control. Nothing here writes it for you (F-54)."
 fi
 
-# The engine question, asked before the build rather than after it. A twenty-minute image is a poor
-# thing to hand somebody along with the news that their stack was never going to start (F-57).
 substitution_status=0
 bash scripts/check_compose_substitution.sh || substitution_status=$?
 case "$substitution_status" in
@@ -702,18 +901,11 @@ case "$substitution_status" in
         ;;
 esac
 
-# The origin has to come from this script, and the environment is how it gets there. Compose gives
-# the process environment precedence over .env, so a pinned value in .env does not silently win —
-# but it does mean .env and the running instance will disagree, which is worth saying out loud.
 if [[ -f ".env" ]] && grep --quiet --extended-regexp '^[[:space:]]*RESTAURANT_PUBLIC_ORIGIN=' .env; then
     warn ".env pins RESTAURANT_PUBLIC_ORIGIN. The tunnel URL takes precedence for this instance"
     warn "  (the process environment beats .env), so that line will not be what is served."
 fi
 
-# The compose file in this checkout is the one about to be handed to the engine, and a health-gated
-# dependency in it is what hung the first run of this script (F-53). One grep buys an operator who
-# pulled a branch, or resolved a merge the wrong way, a sentence naming the cause instead of a
-# terminal that stops.
 if grep --quiet --extended-regexp '^[[:space:]]*condition:[[:space:]]*service_healthy' compose.yaml; then
     warn "compose.yaml declares a 'condition: service_healthy' dependency (F-53)."
     warn "  podman-compose 1.3.0 waits on that condition forever, printing nothing, AFTER it has"
@@ -736,19 +928,18 @@ if command -v loginctl >/dev/null 2>&1; then
     LINGER="$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || echo "unknown")"
 fi
 
+if (( NO_PULL )); then
+    log "skipping the registry check (--no-pull); the images already on this host are used."
+else
+    pull_images
+fi
+
 SOURCE_REVISION="${SOURCE_REVISION:-}"
 if [[ -z "$SOURCE_REVISION" ]] && command -v git >/dev/null 2>&1; then
     SOURCE_REVISION="$(git rev-parse HEAD 2>/dev/null || true)"
 fi
 export SOURCE_REVISION
 
-# ---------------------------------------------------------------------------------------------------
-# 10. `up` — build the image before anything announces a URL
-#
-# The build gets its own, far longer deadline: a cold `dotnet publish` inside the SDK image was
-# measured at nineteen minutes on this hardware, and a watchdog that cuts off a legitimate build
-# would be a worse defect than the one it guards against.
-# ---------------------------------------------------------------------------------------------------
 if (( NO_BUILD )); then
     log "skipping the build (--no-build); the existing image will be used."
 else
@@ -770,9 +961,12 @@ else
     log "image built."
 fi
 
-# ---------------------------------------------------------------------------------------------------
-# 11. `up` — the tunnel, as a detached container this script does not own
-# ---------------------------------------------------------------------------------------------------
+if (( ! NEW_URL )) && tunnel_is_running && tunnel_is_outdated; then
+    log "cloudflared has a newer image than the running tunnel, so the tunnel is replaced."
+    log "  its URL changes with it: passkeys registered against the old one stop matching."
+    "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+fi
+
 if (( NEW_URL )) && tunnel_exists; then
     log "--new-url: discarding the existing tunnel. Passkeys registered against its URL stop working."
     "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
@@ -814,15 +1008,12 @@ fi
 
 log "public URL: ${PUBLIC_URL}"
 
-# ---------------------------------------------------------------------------------------------------
-# 12. `up` — the stack, created with the real origin already in hand
-#
-# One invocation, under a deadline, with the build already done. No extra flags: podman-compose and
-# docker compose both build only what is missing on a plain `up`, so the image built above is
-# reused, and a flag this script does not need is one more thing that can be unsupported on some
-# host nobody tested.
-# ---------------------------------------------------------------------------------------------------
 export RESTAURANT_PUBLIC_ORIGIN="$PUBLIC_URL"
+
+mapfile -t outdated < <(outdated_services)
+if (( ${#outdated[@]} > 0 )); then
+    replace_outdated_services "${outdated[@]}"
+fi
 
 log "starting postgres and web against that origin (deadline ${COMPOSE_WAIT}s)…"
 up_result=0
@@ -838,36 +1029,21 @@ log "containers (engine):"
 describe_service postgres >&2
 describe_service web >&2
 
-# Readiness means nothing until both containers are running, and "created but never started" is a
-# state a cut-short compose command can leave behind — so it is repaired here rather than reported.
 for service in postgres web; do
     service_container="$(compose_container "$service")"
     if [[ -z "$service_container" ]]; then
         die "no '${service}' container exists — '${COMPOSE[*]} up -d' never created it (output above)."
     fi
     if [[ "$(container_state "$service_container")" != "running" ]]; then
-        # Reported, started once, and NOT fatal here. The waits below start it again a bounded number
-        # of times and then end early with the log — one failure path, one banner, one exit code —
-        # rather than two places that each decide what a stopped container means (F-55).
         start_if_stopped "$service" \
             || warn "'${service_container}' would not start on the first try; the wait below will say why."
     fi
 done
 
-# ---------------------------------------------------------------------------------------------------
-# 12a. `up` — what the containers were actually given (F-57)
-#
-# Ground truth, and the reason this exists beside the preflight: the preflight asks the engine to
-# render a file, and this asks the engine what it put in the containers. The second cannot be fooled by
-# a `config` subcommand that renders differently from what it runs, and it needs no subcommand at all —
-# one `inspect` per container. It runs before any waiting, because a placeholder in POSTGRES_USER means
-# initdb is already failing and the database wait would spend its whole deadline on a settled question.
-# ---------------------------------------------------------------------------------------------------
-# shellcheck disable=SC2016  # '${' is the literal text being searched for, not an expansion.
 unsubstituted() {
     local name="$1"
     "$ENGINE" inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$name" 2>/dev/null \
-        | grep --fixed-strings '${' \
+        | grep --fixed-strings "\${" \
         | cut --delimiter='=' --fields=1 \
         | sort --unique || true
 }
@@ -907,16 +1083,8 @@ if [[ -n "$placeholders_found" ]]; then
     exit 1
 fi
 
-# ---------------------------------------------------------------------------------------------------
-# 13. `up` — record where this instance lives
-#
-# Written BEFORE readiness is decided, and that ordering is deliberate: the tunnel is open and its
-# hostname is real whatever the application is doing, so `url` and `down` must work on a bring-up
-# that failed. A URL nobody recorded is a tunnel nobody can close.
-# ---------------------------------------------------------------------------------------------------
 mkdir -p "$STATE_DIRECTORY"
 {
-    echo "# Written by scripts/dev_instance.sh. Read by 'dev_instance.sh url' when the tunnel is gone."
     echo "PUBLIC_URL=${PUBLIC_URL}"
     echo "TUNNEL_CONTAINER=${TUNNEL_CONTAINER}"
     echo "ENGINE=${ENGINE}"
@@ -925,14 +1093,6 @@ mkdir -p "$STATE_DIRECTORY"
     echo "STARTED_AT=$(date --iso-8601=seconds 2>/dev/null || date)"
 } > "$STATE_FILE"
 
-# ---------------------------------------------------------------------------------------------------
-# 14. `up` — the database first, then the application, each watched while waited on (F-55)
-#
-# The two waits are separate because their failures are different questions with different answers,
-# and the previous single wait could not tell them apart: it timed out after five minutes and said
-# "the app did not answer", which is true of a crash-looping database, a rejected configuration and a
-# build that never started, and useful for none of them.
-# ---------------------------------------------------------------------------------------------------
 log "waiting for postgres to accept connections (up to ${DATABASE_WAIT}s)…"
 database=0
 wait_for_database "$DATABASE_WAIT" || database=$?
@@ -960,13 +1120,6 @@ case "$READY" in
     2) warn "no HTTP client and no running web container to borrow one from; readiness was not verified." ;;
 esac
 
-# ---------------------------------------------------------------------------------------------------
-# 15. `up` — the banner, which says what is true
-#
-# Two banners, not one with a warning bolted to it. The previous version printed the DEV INSTANCE
-# banner unconditionally, so an operator whose application had exited 1 six minutes earlier was
-# handed a public URL, a sentence about passkeys, and exit status 0 (F-55).
-# ---------------------------------------------------------------------------------------------------
 if (( READY != 0 && READY != 2 )); then
     cat >&2 <<BANNER
 
@@ -1004,9 +1157,9 @@ cat >&2 <<BANNER
 
   • This keeps running after this command exits and after you log out.
     Stop it with:  scripts/dev_instance.sh down
-  • Re-running 'up' REUSES this URL. Passkeys registered against it keep
-    working. '--new-url' throws it away and mints a new one; every passkey
-    registered on the old URL stops matching.
+  • Re-running 'up' REUSES this URL while the tunnel is running and its
+    image is current. A reboot, a newer cloudflared, or '--new-url' mints a
+    new one; every passkey registered on the old URL stops matching.
   • Passkeys work here (per-request RP ID, ADR-0005). Password + TOTP is the
     baseline that survives a URL change.
   • Do NOT bootstrap a real, long-lived instance through a quick tunnel.
@@ -1028,13 +1181,6 @@ if (( FOLLOW )); then
     warn "the web container went away; nothing to follow."
 fi
 
-# The settle phase. The point is not the delay, it is that the terminal is released on evidence:
-# the public URL is probed from outside this host's loopback for a few seconds, so a tunnel that
-# came up and immediately fell over is reported here rather than discovered by a tester.
-#
-# Reached only when the application already answers on loopback. Probing the public URL for an
-# application that is not answering locally cannot produce information — the previous version spent
-# twenty seconds doing exactly that and then warned about the result (F-55).
 if (( SETTLE_SECONDS > 0 )); then
     log "holding ${SETTLE_SECONDS}s to confirm the public URL answers, then releasing this terminal…"
     settle_deadline=$(( $(date +%s) + SETTLE_SECONDS ))
