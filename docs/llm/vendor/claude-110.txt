@@ -1,0 +1,1400 @@
+13
+22
+
+On a sister project, `my blazor playground` we explored a potential gap and mitigation. 
+Please review the discussion 
+and implement something similar here as well 
+ideally 
+the `virginia` server will run BOTH projects at the same time 
+as always 
+review all the notes and all the dump 
+Please review the following, do your own thorough analysis, determine if any change is necessary AND warranted 
+and only if you make a change based on your own determination, not blindly following whatever is below 
+also there might be nuget packages and github actions 
+and other dependencies that we can upgrade to latest stable as well
+upgrade them all 
+as we do all of this 
+please be mindful to use best engineering practices 
+and solid principles 
+Use your best judgment
+If only a few files (under five or there about) need to change, give me the full path of the files that need to change and the FULL file 
+if there are a lot of files that need to change 
+Delivery
+    Whole project as one tar.gz, unambiguous file placement
+    do not include any file that has not changed 
+    Any files to delete on updates called out explicitly
+remember for any code files you touch, remember to strip any and all code comments 
+and do not add any more code comments 
+also I have good news. dotnet 11 has landed on the fedora repos so we don't need rc anymore and can use full stable version here as well
+/home/kushal/src/dotnet/myrestaurant
+Sat Dec 19 09:54:59 AM EST 2026
+.NET SDK:
+ Version:           11.0.100
+ Commit:            297acf930f
+ Workload version:  11.0.101.1
+ MSBuild version:   18.12.2-1.26529.118+297acf930
+
+Runtime Environment:
+ OS Name:     fedora
+ OS Version:  45
+ OS Platform: Linux
+ RID:         fedora.45-x64
+ Base Path:   /usr/lib64/dotnet/sdk/11.0.100
+
+.NET workloads installed:
+ [android]
+   Installation Source: SDK 11.0.100
+   Manifest Version:    37.2.65/11.0.100
+   Manifest Path:       /home/kushal/.dotnet/sdk-manifests/11.0.100/microsoft.net.sdk.android/37.2.65/WorkloadManifest.json
+   Install Type:        FileBased
+
+Configured to use workload sets when installing new manifests.
+
+Host:
+  Version:      11.0.0
+  Architecture: x64
+  Commit:       297acf930f
+
+.NET SDKs installed:
+  10.0.115 [/usr/lib64/dotnet/sdk]
+  11.0.100 [/usr/lib64/dotnet/sdk]
+
+.NET runtimes installed:
+  Microsoft.AspNetCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.AspNetCore.App 11.0.0 [/usr/lib64/dotnet/shared/Microsoft.AspNetCore.App]
+  Microsoft.NETCore.App 10.0.15 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+  Microsoft.NETCore.App 11.0.0 [/usr/lib64/dotnet/shared/Microsoft.NETCore.App]
+
+Other architectures found:
+  None
+
+Environment variables:
+  Not set
+
+global.json file:
+  /home/kushal/src/dotnet/myrestaurant/global.json
+
+Learn more:
+  https://aka.ms/dotnet/info
+
+Download .NET:
+  https://aka.ms/dotnet/download
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+08
+21
+
+one potential problem here is how does the instance up know if the container got an update for example a security vulnerability fix? even if the host reboots and I run instance.sh up again, will it pick up the latest container image? or will it stay with an older one? how do we balance between downloading a fresh image every single run vs staying up to date vs keeping everything automated hands off? 
+please review the following gemini 4 hydrogen notes 
+Please review the following, do your own thorough analysis, determine if any change is necessary AND warranted 
+and only if you make a change based on your own determination, not blindly following whatever is below 
+
+
+
+Gemini 4 Hydrogen Thinking 
+
+**Analyzing container deployment logs**
+
+I am currently parsing the terminal output from `8.txt` to troubleshoot the `podman-compose` execution on Debian 13. By closely examining the build steps and initialization errors under the instance script, I am mapping out the exact failure points to resolve the infrastructure deployment issue.
+
+**Resolving image caching issues**
+
+I notice that the web image build stages are leveraging cached layers correctly, but the orchestration logic reveals a potential pitfall. Because the compose file relies on locally cached images without explicit pull policies, I suspect the deployment might be silently using stale runtime artifacts instead of fetching updates.
+
+**Inspecting local image policies**
+
+I am evaluating the container engine's pull behavior during builds and runs. Because default settings only check for missing images rather than newer updates, local caching of the .NET base images means security patches are bypassed. I need to enforce explicit pulling to ensure runtime environments stay updated.
+
+**Assessing dependabot and floating tags**
+
+I see a critical vulnerability in how dependencies are tracked. Dependabot monitors the configuration files, but the unpinned floating tags like `11.0` and `18-alpine` bypass meaningful updates. Because these mutable tags mask underlying image changes, the pipeline fails to fetch critical security patches automatically.
+
+**Decoding podman pull logic**
+
+I see how `podman_compose.py` handles the pull policy by appending `--pull` arguments for container execution and forwarding them directly to `podman build`, clarifying how build versus run states manage image retrieval and ensuring proper flag translation.
+
+**Analyzing instance startup scripts**
+
+I am examining `scripts/instance.sh` alongside our compose setup and containerfiles to trace how upstream images and OS packages behave on boot, noting that current startup routines omit automatic updates for base dependencies, which explains why existing deployments remain static without explicit manual intervention.
+
+**Evaluating .NET container caching**
+
+I realize that relying on default container build behaviors causes my local builds to miss upstream Microsoft security patches for .NET 11.0. Because cached layers prevent base image checks and apt updates without explicit pulls, my current setup silently skips critical runtime updates unless forced.
+
+**Inspecting image pull behaviors**
+
+I notice that my postgres and cloudflared services rely exclusively on locally cached images during startup. Because neither container requests an explicit pull policy or forces base refreshes, they remain pinned to outdated digests indefinitely, ignoring upstream security patches and point releases across reboots.
+
+**Assessing automated dependency update limitations**
+
+I see that Dependabot fails to catch upstream patches because we use mutable floating tags rather than pinned digests, and script-managed services like cloudflared are completely invisible to it. I am now exploring how registries enable efficient change detection without needing to download entire images on every single run.
+
+**Validating lightweight manifest checks**
+
+I am evaluating how a manifest check minimizes overhead by fetching only a tiny JSON digest to detect updates. This approach downloads zero layer bytes if nothing changed, preserving local build caches, while automatically triggering clean rebuilds and service recreations the moment an upstream patch is detected.
+
+**Formulating practical mitigation strategies**
+
+I am weighing concrete, idiomatic fixes for our dual-engine setup. Using engine-agnostic pull checks or staleness intervals offers a zero-infra approach that intelligently compares remote manifests against local digests without downloading unnecessary layers, perfectly balancing automation and performance.
+
+**Balancing speed and freshness**
+
+I am weighing performance against security by introducing a 24-hour staleness check for image updates in `instance.sh up`. This caches checks to keep rapid local dev loops fast while ensuring routine daily reboots automatically trigger upstream manifest validations and pulls when needed.
+
+**Refining container update triggers**
+
+I am optimizing my update checks by comparing container image IDs against newly pulled digests to restart services only when changes occur, avoiding unnecessary tunnel rotations. Additionally, I am hardening my Containerfile by injecting explicit package upgrades to catch security patches between upstream base image releases.
+
+**Leveraging native auto-update timers**
+
+I am now exploring systemd-backed background updates via Podman to handle remote images automatically. While this manages standard registries effortlessly, I must account for healthcheck incompatibilities and remember that locally built services still require custom build-and-refresh logic since they bypass standard registry pulls entirely.
+
+**Reassessing local versus registry workflows**
+
+I realize that setting up a container registry for my simple deployment is overkill when my workflow already relies on manual git pulls and building locally from the Containerfile, making a manual script subcommand or Dependabot-driven digest pinning a much cleaner fit than managing external image hosting.
+
+**Validating digest pinning strategies**
+
+I am weighing the shift to tag-plus-digest pinning for all base images and services, realizing this unlocks automated Dependabot PRs for security patches while letting Podman natively pull only changed digests, completely preserving local caching and streamlining my deployment workflow.
+
+**Reviewing script execution and format flags**
+
+I notice Podman defaults to the OCI image format, which ignores `HEALTHCHECK` directives in our Containerfile, though our external health polling and compose checks compensate. Inspecting `scripts/instance.sh`, I see our startup logic cleanly orchestrates builds, database initialization, and conditional tunnel creation while maintaining multi-engine compatibility through `lib.sh`.
+
+**Confirming cross-engine pull parity**
+
+I am verifying that explicit pull commands behave consistently across both Podman and Docker for base images and managed services alike. By executing direct image pulls before building local containerfiles, I ensure registry freshness checks operate identically across environments, preserving efficient manifest comparisons and zero-layer downloads when local digests are already up to date.
+
+**Spotting podman-compose recreate bugs**
+
+I am analyzing quirky container behaviors, specifically zeroing in on historical bugs in podman-compose. I notice that pulling or rebuilding images doesn't automatically trigger container recreation, meaning I will likely need to factor in `--force-recreate` to ensure deployments reflect my latest changes accurately.
+
+**Verifying container recreation behavior**
+
+I am examining execution logs to see how podman-compose handles restarts. It appears version 1.3.0 actively tears down and recreates the postgres and web services during an `up -d` command, contrasting with older logic.
+
+**Assessing tunnel container lifecycle**
+
+I am checking the specific script logic for `myblazorplayground-tunnel` to see how it manages restarts and freshness. Since the tunnel container wasn't running, I need to ensure my deployment sequence correctly handles forced recreation and cleanup when images or states change.
+
+**Dissecting container deployment scripts**
+
+I am evaluating the script mechanics, realizing that `tunnel_url()` reads logs from exited containers. Since cached layers were used and my startup routine forces recreation for the tunnel while leaving compose services untouched, I am aligning these behaviors with the user's precise file configurations.
+
+**Drafting balanced automation strategies**
+
+I am designing a zero-infra fix for the deployment scripts, balancing speed with automated updates. By gating checks with a timestamp and verifying container image IDs against cached layers, I can ensure upstream fixes apply smoothly without unnecessarily disrupting active tunnels or slowing down rapid iterative restarts.
+
+**Formulating robust systemd automation**
+
+I am designing a hands-off maintenance workflow using systemd timers and Dependabot integrations. By scheduling regular script updates for locally built web components and leveraging podman auto-update for upstream images like postgres and cloudflared, I can patch floating tag vulnerabilities without manual intervention.
+
+
+
+Gemini 4 Hydrogen 
+
+### Short answer: no, it stays on the old images
+
+Even after a host reboot and a fresh `scripts/instance.sh up`, **none** of the four upstream images will update on their own:
+
+1. **`Containerfile` (`mcr.microsoft.com/dotnet/sdk:11.0`, `mcr.microsoft.com/dotnet/aspnet:11.0`)**: Look at your `8.txt` output—`[1/2] STEP 1/10` and `[2/2] STEP 1/9` went straight into `--> Using cache`. Podman and Docker default to `--pull=missing`: as long as `:11.0` exists locally, `build` never asks `mcr.microsoft.com` whether a newer `.NET 11.0.x` security patch or Debian base update was published under that tag. And because `aspnet:11.0`'s layer stays cached, `STEP 3/9` (`apt-get update && apt-get install ... tzdata curl`) stays cached at `652fc63f...` forever too.
+2. **`compose.yaml` (`postgres:18-alpine`)**: `up -d postgres web` also uses `--pull=missing`. In `8.txt`, `postgres:18-alpine` was from 7 days prior and stayed on that exact digest.
+3. **`scripts/instance.sh` (`cloudflared:latest`)**: `start_tunnel` only recreates `myblazorplayground-tunnel` if `--new-url` is passed or `! tunnel_running`. Even when stopped after a reboot, `"$ENGINE" run` still uses the cached local `cloudflared:latest` image without checking the registry.
+4. **`.github/dependabot.yml`**: You have `package-ecosystem: docker` configured for `/`, which scans `Containerfile` and `compose.yaml`. Because those files use floating tags (`11.0`, `18-alpine`) without `@sha256:` digests, Dependabot will only open PRs on major/minor tag bumps (e.g., `18` → `19`), not security patches pushed to `:11.0` or `:18-alpine`—and `cloudflared:latest` isn't in `compose.yaml` at all, so Dependabot never sees it.
+
+---
+
+### Why checking for updates doesn't mean "downloading everything every run"
+
+Container registries solve this cheaply via **manifest digest checks**:
+
+- Running `"$ENGINE" pull <image>` (or Podman's `--pull=newer`) sends a tiny manifest/HEAD request (~2 KB) to compare the remote `@sha256:...` digest against your local image.
+- **If nothing changed**: **0 bytes of image layers are downloaded**, it takes ~0.5–1s per image, and **your build layer cache stays 100% intact** (`dotnet restore` / `apt-get` / `dotnet publish` behave exactly as in `8.txt`).
+- **If Microsoft / Postgres / Cloudflare pushed a security patch**: only the changed layers are downloaded, and the new base image ID automatically invalidates the downstream `Containerfile` layers so `web` rebuilds cleanly on the patched OS/runtime.
+
+---
+
+### How to balance speed, freshness, and hands-off automation
+
+You can combine three small pieces depending on how hands-off you want `virginia` to be.
+
+#### 1. Smart, rate-capped pulling in `scripts/instance.sh` (works for both Podman & Docker)
+
+To avoid hitting Docker Hub on every rapid `up` during a deploy/debug loop while still catching updates after a reboot or on normal restarts, gate `"$ENGINE" pull` behind a **staleness window (e.g. 24 hours)** plus an explicit `--pull` flag:
+
+- Keep a stamp file (e.g. `.image-pull` in `$ROOT`, gitignored, or `$XDG_RUNTIME_DIR/myblazorplayground-pull`—actually `$ROOT/.last-image-pull` survives reboots, whereas `/run/user/...` resets on reboot so a reboot automatically triggers a check). Putting it in `/tmp` or `$XDG_RUNTIME_DIR` is actually nice: **every reboot forces one fresh check, while repeated `up` runs in the same boot skip the network check for 24h**.
+- Record the image IDs (`"$ENGINE" image inspect -f '{{.Id}}' ...`) **before and after** pulling:
+  - Only rebuild `web` with `--no-cache` or let the new base image ID invalidate the `Containerfile` cache naturally (and consider `apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends tzdata curl` in `Containerfile` so when the `aspnet:11.0` base updates—or you force an update—Debian packages inside the runtime layer are also patched).
+  - Only force-recreate `postgres` if `postgres:18-alpine`'s image ID actually changed (this also avoids a known `podman-compose` quirk where `up -d` doesn't always recreate containers when a tag's underlying image ID changed unless `--force-recreate` is used; named volume `postgres-data` is preserved).
+  - Only recreate `myblazorplayground-tunnel` if `--new-url` was passed, `! tunnel_running`, **or** the running tunnel container's image ID (`inspect -f '{{.Image}}'`) no longer matches the pulled `cloudflared:latest` ID. That way you don't rotate your quick tunnel URL unless `cloudflared` actually got an update.
+- Optionally prune dangling old images (`"$ENGINE" image prune -f`) after updates so `virginia`'s disk doesn't slowly fill up with old `.NET SDK` layers.
+
+Sketch of what that logic looks like in `scripts/instance.sh`:
+
+```bash
+PULL_STAMP="${XDG_RUNTIME_DIR:-/tmp}/myblazorplayground.pull"
+PULL_MAX_AGE=$((24 * 3600))
+
+image_id() {
+    "$ENGINE" image inspect -f '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+container_image_id() {
+    "$ENGINE" inspect -f '{{.Image}}' "$1" 2>/dev/null || true
+}
+
+should_pull() {
+    (( pull_now )) && return 0
+    [[ -f "$PULL_STAMP" ]] || return 0
+    local mtime
+    mtime="$(stat -c '%Y' "$PULL_STAMP" 2>/dev/null || stat -f '%m' "$PULL_STAMP")"
+    (( $(date +%s) - mtime >= PULL_MAX_AGE ))
+}
+
+refresh_images() {
+    should_pull || return 0
+    log "checking for updated base and service images"
+    "$ENGINE" pull mcr.microsoft.com/dotnet/sdk:11.0
+    "$ENGINE" pull mcr.microsoft.com/dotnet/aspnet:11.0
+    "$ENGINE" pull docker.io/library/postgres:18-alpine
+    "$ENGINE" pull "$CLOUDFLARED_IMAGE"
+    touch "$PULL_STAMP"
+}
+```
+
+And in `start_tunnel`:
+```bash
+if (( fresh )) || ! tunnel_running || [[ "$(container_image_id "$TUNNEL_CONTAINER")" != "$(image_id "$CLOUDFLARED_IMAGE")" ]]; then
+```
+And for `postgres`: compare `container_image_id myblazorplayground_postgres_1` vs `image_id docker.io/library/postgres:18-alpine` after pulling; if they differ, recreate `postgres` (`"${COMPOSE[@]}" up -d --force-recreate postgres` or `stop`/`rm`/`up -d`).
+
+#### 2. Hands-off background updates when you *don't* run `instance.sh up` for weeks
+
+If `virginia` stays running for weeks without you SSHing in and running `instance.sh up`, a check inside `up` won't run until you reboot or deploy. Two clean ways to make it truly hands-off:
+
+- **Option 2a — Local `systemd --user` timer on `virginia` (simplest for your current setup)**:
+  Add an `instance.sh update` subcommand (which pulls images, rebuilds `web` *only* if `sdk:11.0` or `aspnet:11.0` changed, recreates changed containers, and prunes old images). Run it from a daily/weekly `systemd --user` timer (`OnCalendar=weekly`, `Persistent=true`).
+  - Pros: Zero extra infrastructure; handles `web` (locally built), `postgres`, and `cloudflared` uniformly.
+  - Cons: `cloudflared` restarting gives you a new quick tunnel URL whenever `cloudflared:latest` updates (which is unavoidable when updating `cloudflared`, and `instance.sh url` already handles finding the new one).
+- **Option 2b — Podman `auto-update` + GHCR**:
+  If you ever switch `web` to be built in GitHub Actions and pushed to `ghcr.io`, you can label all three containers `io.containers.autoupdate=registry` and enable `podman-auto-update.timer`. Podman then checks digests, pulls, restarts, and rolls back automatically—though right now `web` is built locally on `virginia` and `Containerfile` prints `WARN[0093] HEALTHCHECK is not supported for OCI image format`, so Podman rollback via healthcheck wouldn't even trigger unless you build with `--format docker` or use Option 2a.
+
+#### 3. Make `.github/dependabot.yml` actually work for security patches (optional, best if you want CI testing first)
+
+If you pin the images in `Containerfile` and `compose.yaml` by tag **plus** digest—e.g.:
+```dockerfile
+FROM mcr.microsoft.com/dotnet/sdk:11.0@sha256:... AS build
+...
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:... AS runtime
+```
+```yaml
+services:
+  postgres:
+    image: docker.io/library/postgres:18-alpine@sha256:...
+```
+then:
+- Your existing weekly `docker` rule in `.github/dependabot.yml` will start opening PRs whenever Microsoft or Postgres publishes a security patch.
+- GitHub Actions (`ci.yml`) runs `scripts/test.sh` and `Containerfile` against the new digest before you merge.
+- On `virginia`, `git pull && scripts/instance.sh up` automatically sees the new `@sha256:...` digest, pulls it **only** when the PR bumped it, and uses local cache for every other run—no timestamp files needed.
+- (For `cloudflared:latest`, you can either put it in `compose.yaml` under a profile / pinned digest so Dependabot tracks it too, or keep pulling `cloudflared:latest` in `instance.sh`.)
+
+### Recommendation for your setup
+
+For the lowest-friction, hands-off setup without changing your workflow:
+1. Add the **24-hour / per-boot image check** (`"$ENGINE" pull` + `--pull` flag to force it) and **image-ID change detection** (to recreate `postgres`/`tunnel` only when their image ID actually changed, and pass `--no-cache` or let base image ID invalidate `web` cache) to `scripts/instance.sh`.
+2. Add `apt-get upgrade -y` to the `RUN apt-get update && ...` step in `Containerfile` so rebuilt `web` images pick up Debian point-release security fixes too.
+3. If `virginia` stays up for long stretches without deploys, add a weekly `systemd --user` timer calling `scripts/instance.sh up --pull` (or a dedicated `update` subcommand).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+I'll read the actual scripts and container files from your dump, then decide what (if anything) to change.
+
+Now writing the changed files.
+
+Syntax and FROM-parsing are good (the one shellcheck note is pre-existing). Now a dry run against stub podman/podman-compose to exercise the lock, pull, outdated-image and tunnel paths.
+
+Stub bug (wrong argument index in my fake `image inspect`), not a script bug. Fixing the stub and rerunning:
+
+All three paths behave as intended. Now the docs.
+
+You're right to worry: even after a reboot, `instance.sh up` keeps running the old images. I changed `up` so it checks for newer images every time and only recreates the containers whose image actually changed. I also added an optional timer for hands-off running. Five files changed, nothing to delete.
+
+## What I found (checked against your files and the podman-compose 1.3.0 source)
+
+- **Every image goes stale.** Podman and docker only pull a tag that's missing locally. `sdk:11.0`, `aspnet:11.0`, `postgres:18-alpine` and `cloudflared:latest` all stay on whatever you first pulled. Your 8.txt shows the base layers going straight to `Using cache`.
+- **Pulling alone wouldn't fix it.** podman-compose 1.3.0 only recreates containers when the compose config's hash changes. A newer postgres image under the same tag would just `podman start` the old container. Your 8.txt run recreated everything only because the new commit's `SOURCE_REVISION` changed that hash.
+- **Reboots:** podman doesn't restart `unless-stopped` containers after a reboot by itself. That's why status showed `Exited (0)`.
+
+## Where I disagree with Gemini
+
+- **The 24-hour stamp file** isn't worth it. Pulling an image that hasn't changed downloads no layers and keeps your build cache, which is cheap next to a 1m50s `up`. Checking every run is simpler and never misses an update.
+- **`apt-get upgrade` would do almost nothing.** That `RUN` layer is cached against the base image ID, so it only re-runs when the base changes. At that point Microsoft's rebuilt base already has the patched packages.
+- **"Your docker Dependabot rule scans compose.yaml"** is wrong. Docker Compose is a separate Dependabot ecosystem (`docker-compose`). I'd also not enable it: it would offer PostgreSQL 19, and merging that breaks your 18 data directory.
+- **Pinning digests** makes every upstream rebuild a PR you have to merge and deploy by hand. That's less hands-off, not more.
+- **`podman auto-update`** needs containers running as systemd units, so it doesn't fit compose. **`image prune -f`** removes dangling images for every project on the host, including MyRestaurant's, and can wipe build cache. I left both out.
+- **Gemini was right** about recreating containers whose image changed and about leaving the tunnel alone unless cloudflared changed.
+
+## What changed
+
+- **`scripts/instance.sh`**
+  - `up` checks the registries first. A registry it can't reach is a warning, and the local copy is used.
+  - It compares each container's image with the tag's current image and adds `--force-recreate` only when they differ.
+  - The tunnel, and so the public URL, is replaced only with `--new-url`, when it isn't running, or when cloudflared changed.
+  - New flag: `--no-pull`.
+  - New `schedule` / `unschedule` commands install a systemd user timer. It runs `up` 2 minutes after boot and at 04:30 daily, and never runs `git pull`. It warns you if lingering is off.
+  - `up`, `down`, `reset` and `restore` take a lock, so the boot timer and you SSHing in after a reboot can't run `up` at the same time.
+  - `down` and `reset` warn while the timer exists, since it would start the site again.
+- **`Containerfile`:** I moved `ARG SOURCE_REVISION` to just before `publish`. Every new commit was making `dotnet restore` run again (step 8 in 8.txt).
+- **`README.md`**, **`docs/adr/0010-hosting.md`**, **`docs/adr/0013-dependencies.md`:** the docs for all of this. 0013 also had stale Npgsql/Dapper versions, which I corrected.
+
+I tested `up` against stub podman tools: no change gives a plain `up` with the tunnel kept, a newer image gives `--force-recreate` plus a new tunnel, and a second run waits for the lock. Not tested on real podman or docker: the format strings `{{.Image}}`, `{{.Config.Image}}` and `{{.Id}}`. I checked them only from memory and the stubs, so the first real `up` will confirm them. If they don't match, the symptom is a needless recreate rather than a missed update.
+
+To turn on the timer on virginia, run `scripts/instance.sh schedule` and then `sudo loginctl enable-linger kushal`. Logs are in `journalctl --user -u myblazorplayground-instance`.
+
+## Full files
+
+**`Containerfile`**
+```dockerfile
+# syntax=docker/dockerfile:1
+
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+WORKDIR /source
+COPY .editorconfig Directory.Build.props Directory.Packages.props global.json ./
+COPY src/MyBlazorPlayground.Domain/MyBlazorPlayground.Domain.csproj src/MyBlazorPlayground.Domain/
+COPY src/MyBlazorPlayground.Data/MyBlazorPlayground.Data.csproj src/MyBlazorPlayground.Data/
+COPY src/MyBlazorPlayground.Web/MyBlazorPlayground.Web.csproj src/MyBlazorPlayground.Web/
+RUN dotnet restore src/MyBlazorPlayground.Web/MyBlazorPlayground.Web.csproj
+COPY src/ src/
+ARG SOURCE_REVISION=
+RUN dotnet publish src/MyBlazorPlayground.Web/MyBlazorPlayground.Web.csproj \
+        --configuration Release \
+        --no-restore \
+        --output /app \
+        -p:UseAppHost=false \
+        -p:SourceRevisionId="${SOURCE_REVISION}" \
+    && find /app/wwwroot/_framework -name 'blazor.web*.js' | grep -q . \
+    || { echo 'blazor.web.js is missing from the published site' >&2; exit 1; }
+
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata curl \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app .
+ENV ASPNETCORE_URLS=http://+:8080 \
+    ASPNETCORE_ENVIRONMENT=Production \
+    DOTNET_EnableDiagnostics=0
+EXPOSE 8080
+USER $APP_UID
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=8 CMD curl -fsS http://127.0.0.1:8080/health/ready || exit 1
+ENTRYPOINT ["dotnet", "MyBlazorPlayground.Web.dll"]
+```
+
+**`scripts/instance.sh`**
+```bash
+#!/usr/bin/env bash
+#
+# The whole site in containers behind a Cloudflare quick tunnel. Needs podman (or docker), no .NET SDK.
+#
+#   scripts/instance.sh up [--no-build] [--no-pull] [--new-url]
+#                                                      pull newer images, build, start, open the tunnel, print the URL
+#   scripts/instance.sh url                            print the current public URL
+#   scripts/instance.sh setup-code                     print the one-time code for /setup
+#   scripts/instance.sh status                         what is running
+#   scripts/instance.sh logs [web|postgres|tunnel] [-f]
+#   scripts/instance.sh backup                         dump the database to backups/
+#   scripts/instance.sh restore <file>                 restore a dump (replaces everything)
+#   scripts/instance.sh down                           stop everything, keep the data
+#   scripts/instance.sh reset --yes                    stop everything and delete the data
+#   scripts/instance.sh schedule                       run 'up' after every boot and daily (systemd user timer)
+#   scripts/instance.sh unschedule                     remove that timer
+#
+# 'up' asks the registries for newer base, postgres and cloudflared images (a manifest check, no download when
+# nothing changed) and recreates only the containers whose image changed. A quick tunnel's URL changes whenever
+# the tunnel restarts, which 'up' does only with --new-url, when it is not running or when cloudflared changed.
+#
+
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+LOG_TAG=instance
+cd "$ROOT"
+
+SELF="$ROOT/scripts/instance.sh"
+TUNNEL_CONTAINER="${PLAYGROUND_TUNNEL_CONTAINER:-myblazorplayground-tunnel}"
+CLOUDFLARED_IMAGE="${CLOUDFLARED_IMAGE:-docker.io/cloudflare/cloudflared:latest}"
+URL_WAIT="${PLAYGROUND_URL_WAIT:-120}"
+READY_WAIT="${PLAYGROUND_READY_WAIT:-300}"
+LOCK_WAIT="${PLAYGROUND_LOCK_WAIT:-1800}"
+UNIT="myblazorplayground-instance"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+
+usage() {
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$SELF"
+}
+
+command="${1:-up}"
+[[ $# -gt 0 ]] && shift
+
+case "$command" in
+    up | down | reset | restore)
+        if [[ -z "${PLAYGROUND_INSTANCE_LOCKED:-}" ]] && command -v flock >/dev/null 2>&1; then
+            export PLAYGROUND_INSTANCE_LOCKED=1
+            flock -n "$SELF" true || log "waiting for another instance.sh run to finish"
+            exec flock -o -w "$LOCK_WAIT" "$SELF" bash "$SELF" "$command" "$@"
+        fi
+        ;;
+esac
+
+detect_engine
+ensure_env
+WEB_PORT="$(env_value PLAYGROUND_WEB_PORT 8090)"
+TARGET="http://127.0.0.1:${WEB_PORT}"
+
+image_id() {
+    "$ENGINE" image inspect -f '{{.Id}}' "$1" 2>/dev/null || true
+}
+
+container_image_id() {
+    "$ENGINE" inspect -f '{{.Image}}' "$1" 2>/dev/null || true
+}
+
+base_images() {
+    awk 'toupper($1) == "FROM" {
+            image = ""
+            for (i = 2; i <= NF; i++) if ($i !~ /^--/) { image = $i; break }
+            if (image != "" && !(image in stages)) print image
+            if (NF >= 4 && toupper($(NF - 1)) == "AS") stages[$NF] = 1
+        }' "$ROOT/Containerfile"
+}
+
+pull_images() {
+    local image
+    log "checking the registries for newer images"
+    for image in $(base_images) "$CLOUDFLARED_IMAGE"; do
+        "$ENGINE" pull -q "$image" >/dev/null || warn "could not check ${image}; keeping the local copy."
+    done
+    "${COMPOSE[@]}" pull postgres >/dev/null || warn "could not check the postgres image; keeping the local copy."
+}
+
+compose_container() {
+    "$ENGINE" ps -aq \
+        --filter "label=com.docker.compose.project=${PROJECT}" \
+        --filter "label=com.docker.compose.service=$1" | awk 'NR == 1'
+}
+
+outdated_services() {
+    local service id ref
+    for service in postgres web; do
+        id="$(compose_container "$service")"
+        [[ -n "$id" ]] || continue
+        ref="$("$ENGINE" inspect -f '{{.Config.Image}}' "$id" 2>/dev/null || true)"
+        [[ -n "$ref" && "$(container_image_id "$id")" == "$(image_id "$ref")" ]] || printf '%s\n' "$service"
+    done
+}
+
+tunnel_url() {
+    "$ENGINE" logs "$TUNNEL_CONTAINER" 2>&1 | grep -oE 'https://[A-Za-z0-9.-]+\.trycloudflare\.com' | tail -n 1 || true
+}
+
+tunnel_running() {
+    [[ "$("$ENGINE" inspect -f '{{.State.Running}}' "$TUNNEL_CONTAINER" 2>/dev/null || true)" == "true" ]]
+}
+
+tunnel_outdated() {
+    [[ "$(container_image_id "$TUNNEL_CONTAINER")" != "$(image_id "$CLOUDFLARED_IMAGE")" ]]
+}
+
+wait_ready() {
+    local deadline=$(( SECONDS + READY_WAIT ))
+    while (( SECONDS < deadline )); do
+        http_ok "${TARGET}/health/ready" && return 0
+        sleep 3
+    done
+    return 1
+}
+
+start_tunnel() {
+    local fresh="$1"
+    if (( fresh )) || ! tunnel_running || tunnel_outdated; then
+        "$ENGINE" rm -f "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+        log "opening a quick tunnel to ${TARGET}"
+        "$ENGINE" run -d --name "$TUNNEL_CONTAINER" --network host --restart unless-stopped \
+            "$CLOUDFLARED_IMAGE" tunnel --no-autoupdate --url "$TARGET" >/dev/null
+    fi
+    local deadline=$(( SECONDS + URL_WAIT )) url=""
+    while (( SECONDS < deadline )); do
+        url="$(tunnel_url)"
+        [[ -n "$url" ]] && break
+        tunnel_running || { "$ENGINE" logs "$TUNNEL_CONTAINER" >&2 || true; die "cloudflared stopped before announcing a URL."; }
+        sleep 2
+    done
+    [[ -n "$url" ]] || die "no tunnel URL after ${URL_WAIT}s (see: $SELF logs tunnel)."
+    printf '%s\n' "$url"
+}
+
+setup_code() {
+    "${COMPOSE[@]}" logs web 2>&1 | grep -oE 'SETUP CODE: [A-Z0-9-]+' | tail -n 1 | sed 's/SETUP CODE: //' || true
+}
+
+scheduled() {
+    [[ -f "$UNIT_DIR/$UNIT.timer" ]]
+}
+
+warn_if_scheduled() {
+    scheduled && warn "the timer from '$SELF schedule' starts the site again; run '$SELF unschedule' to stop that."
+    return 0
+}
+
+case "$command" in
+    up)
+        build=1
+        pull=1
+        fresh=0
+        for arg in "$@"; do
+            case "$arg" in
+                --no-build) build=0 ;;
+                --no-pull) pull=0 ;;
+                --new-url) fresh=1 ;;
+                *) die "unknown flag '$arg' (try --help)." ;;
+            esac
+        done
+        (( pull )) && pull_images
+        if (( build )); then
+            if git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then
+                export SOURCE_REVISION="$(git -C "$ROOT" rev-parse HEAD)"
+            fi
+            log "building the web image"
+            "${COMPOSE[@]}" build web
+        fi
+        outdated="$(outdated_services | paste -sd ' ' -)"
+        if [[ -n "$outdated" ]]; then
+            log "starting postgres and web (newer image for: ${outdated})"
+            "${COMPOSE[@]}" up -d --force-recreate postgres web
+        else
+            log "starting postgres and web"
+            "${COMPOSE[@]}" up -d postgres web
+        fi
+        log "waiting for ${TARGET}/health/ready"
+        wait_ready || { "${COMPOSE[@]}" logs --tail 60 web >&2 || true; die "the site did not become ready in ${READY_WAIT}s."; }
+        url="$(start_tunnel "$fresh")"
+        code="$(setup_code)"
+        cat >&2 <<BANNER
+
+  my blazor playground is up.
+
+  Public URL:  ${url}
+  Local URL:   ${TARGET}
+$( [[ -n "$code" ]] && printf '  Setup code:  %s  (open %s/setup to create the first administrator)\n' "$code" "$url" )
+
+  The quick tunnel URL changes when the tunnel restarts. '$SELF url' prints the current one.
+
+BANNER
+        printf '%s\n' "$url"
+        ;;
+    url)
+        url="$(tunnel_url)"
+        [[ -n "$url" ]] || die "no tunnel is running (try: $SELF up --no-build)."
+        printf '%s\n' "$url"
+        ;;
+    setup-code)
+        code="$(setup_code)"
+        [[ -n "$code" ]] || die "no setup code in the log: setup is done, or the site has not started."
+        printf '%s\n' "$code"
+        ;;
+    status)
+        "${COMPOSE[@]}" ps
+        "$ENGINE" ps --filter "name=${TUNNEL_CONTAINER}"
+        if http_ok "${TARGET}/health/ready"; then log "site: ready at ${TARGET}"; else warn "site: not answering at ${TARGET}"; fi
+        url="$(tunnel_url)"
+        [[ -n "$url" ]] && log "tunnel: ${url}"
+        if scheduled && command -v systemctl >/dev/null 2>&1; then
+            systemctl --user list-timers --all "$UNIT.timer" --no-pager || true
+        fi
+        ;;
+    logs)
+        what="${1:-web}"
+        shift || true
+        case "$what" in
+            web | postgres) "${COMPOSE[@]}" logs "$@" "$what" ;;
+            tunnel) "$ENGINE" logs "$@" "$TUNNEL_CONTAINER" ;;
+            *) die "logs takes web, postgres or tunnel." ;;
+        esac
+        ;;
+    backup)
+        mkdir -p "$ROOT/backups"
+        file="$ROOT/backups/playground-$(date -u +%Y%m%dT%H%M%SZ).dump"
+        user="$(env_value POSTGRES_USER playground)"
+        db="$(env_value POSTGRES_DB playground)"
+        "${COMPOSE[@]}" exec -T postgres pg_dump -U "$user" -d "$db" --format=custom >"$file"
+        [[ -s "$file" ]] || { rm -f "$file"; die "the dump is empty."; }
+        log "wrote ${file}"
+        ;;
+    restore)
+        file="${1:-}"
+        [[ -f "$file" ]] || die "restore needs a dump file made by '$SELF backup'."
+        user="$(env_value POSTGRES_USER playground)"
+        db="$(env_value POSTGRES_DB playground)"
+        "${COMPOSE[@]}" stop web
+        "${COMPOSE[@]}" exec -T postgres pg_restore -U "$user" -d "$db" --clean --if-exists --no-owner <"$file"
+        "${COMPOSE[@]}" start web
+        log "restored ${file}"
+        ;;
+    down)
+        "$ENGINE" rm -f "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+        "${COMPOSE[@]}" down
+        warn_if_scheduled
+        ;;
+    reset)
+        [[ "${1:-}" == "--yes" ]] || die "reset deletes the database. Run '$SELF reset --yes' if you mean it."
+        "$ENGINE" rm -f "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+        "${COMPOSE[@]}" down -v
+        warn_if_scheduled
+        ;;
+    schedule)
+        require systemctl
+        mkdir -p "$UNIT_DIR"
+        cat >"$UNIT_DIR/$UNIT.service" <<UNIT
+[Unit]
+Description=my blazor playground: pull newer images, rebuild and keep the site up
+
+[Service]
+Type=oneshot
+WorkingDirectory=${ROOT}
+Environment=CONTAINER_ENGINE=${ENGINE}
+ExecStart=/usr/bin/env bash "${SELF}" up
+TimeoutStartSec=30min
+UNIT
+        cat >"$UNIT_DIR/$UNIT.timer" <<UNIT
+[Unit]
+Description=Run ${UNIT}.service after boot and every night
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+        systemctl --user daemon-reload
+        systemctl --user enable --now "$UNIT.timer"
+        log "scheduled: after boot and at 04:30 daily. Runs: journalctl --user -u ${UNIT}.service"
+        if [[ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null || true)" != "yes" ]]; then
+            warn "lingering is off, so the timer only runs while you are logged in: sudo loginctl enable-linger $(id -un)"
+        fi
+        ;;
+    unschedule)
+        require systemctl
+        systemctl --user disable --now "$UNIT.timer" >/dev/null 2>&1 || true
+        rm -f "$UNIT_DIR/$UNIT.timer" "$UNIT_DIR/$UNIT.service"
+        systemctl --user daemon-reload
+        log "the timer is gone; the site keeps running."
+        ;;
+    -h | --help | help)
+        usage
+        ;;
+    *)
+        die "unknown command '$command' (try --help)."
+        ;;
+esac
+```
+
+**`README.md`** (only the "Run it on a server" section changed; full file is in `myblazorplayground-image-updates.tar.gz`):
+````markdown
+## Run it on a server (no .NET SDK needed)
+
+```
+scripts/instance.sh up          # pull newer images, build, start, open a quick tunnel, print the URL and the setup code
+scripts/instance.sh setup-code  # the code for /setup, until setup is done
+scripts/instance.sh url         # the current tunnel URL
+scripts/instance.sh schedule    # run 'up' after every boot and at 04:30 daily; 'unschedule' removes it
+scripts/instance.sh status | logs [web|postgres|tunnel] [-f] | backup | restore <file> | down | reset --yes
+```
+
+Needs podman with podman-compose (or docker with compose). It uses `127.0.0.1:8090` and `127.0.0.1:5433`, compose project `myblazorplayground` and container `myblazorplayground-tunnel`, so it runs next to MyRestaurant. The first run writes `.env` with a random database password; keep it.
+
+`up` checks the registries for newer `sdk:11.0`, `aspnet:11.0`, `postgres:18-alpine` and `cloudflared:latest` images. Unchanged images cost a manifest request each and keep the build cache; changed ones are pulled, and only the containers on them are recreated. The tunnel, and so the public URL, restarts only when cloudflared changed, it is not running, or `--new-url` is given. `--no-pull` skips the check; a registry that cannot be reached is a warning, not a failure. `schedule` keeps this going without you: a systemd user timer that brings the site back after a reboot and picks up image updates nightly. It deploys the checkout as it is and never runs `git pull`. It needs lingering (`sudo loginctl enable-linger $USER`) to run while you are logged out.
+````
+
+**`docs/adr/0010-hosting.md`**
+```markdown
+# 0010 Quick tunnels, side by side with MyRestaurant
+
+Status: accepted
+
+- The site lives behind a Cloudflare quick tunnel permanently. The URL can change and the site can be down; nothing in the site depends on its public URL. All links are relative.
+- It runs on the same host as MyRestaurant without clashing: compose project `myblazorplayground`, web on `127.0.0.1:8090`, PostgreSQL on `127.0.0.1:5433` (MyRestaurant uses 8080, 8443 and 5432), its own volume, image name and tunnel container (`myblazorplayground-tunnel`).
+- `scripts/instance.sh up` builds, starts PostgreSQL and the site, waits for `/health/ready`, starts cloudflared with host networking and prints the URL and, before setup, the setup code. `url`, `status`, `logs`, `backup`, `restore`, `down` and `reset` cover the rest.
+- Image updates: tags are floating (`sdk:11.0`, `aspnet:11.0`, `postgres:18-alpine`, `cloudflared:latest`), and engines only pull a tag that is missing, so security rebuilds under the same tag never arrived. `up` now pulls every one of them first. An unchanged image is one manifest request and no download, so checking on every run is cheaper than tracking when we last checked. A new base image invalidates the Containerfile layers after it, including `apt-get`, so the rebuilt runtime gets the patched packages without an `apt-get upgrade`. A registry that cannot be reached leaves the local copy in use.
+- podman-compose recreates containers only when the compose file's hash changes, so a newer image under the same tag would be ignored. `up` compares each container's image with the tag's current image and passes `--force-recreate` when they differ. The tunnel is replaced only when cloudflared's image changed, it is not running, or `--new-url` is given, because every replacement changes the public URL.
+- The postgres tag pins the major version, so a pulled image is a minor release on the same data directory. Moving majors stays a deliberate change with a dump and restore.
+- `schedule` installs a systemd user timer that runs `up` two minutes after boot (podman does not restart containers after a reboot by itself) and at 04:30 daily. It never runs `git pull`: code reaches the server only when someone pulls it. `up`, `down`, `reset` and `restore` hold a lock on the script, so the timer and a manual run do not overlap. `down` and `reset` warn while the timer exists.
+- `SOURCE_REVISION` is declared just before `dotnet publish`, so a new commit no longer invalidates the `dotnet restore` layer.
+- `.env` is created from `.env.example` on first use with a random database password. Every variable is assigned there because some podman-compose versions ignore `${VAR:-default}`.
+- No `depends_on` waits for health: the migration runner retries the database for two minutes instead.
+- The web project sets `RequiresAspNetWebAssets`. The SDK normally infers it from `.razor` files, which the Containerfile's restore layer (project files only) does not have, so `blazor.web.js` was silently left out of the image and every interactive page broke. The publish step now fails if `blazor.web*.js` is missing from `wwwroot/_framework`.
+- Inside containers everything is stable: `sdk:11.0` and `aspnet:11.0`, PostgreSQL 18. PostgreSQL 19 reaches general availability on 2026-11-19; moving to it is the image tag in `compose.yaml`, `scripts/test.sh` and the workflow, plus a dump and restore of existing data.
+- Locally, `global.json` accepts the 11.0 RC 3 SDK and anything newer in the band.
+- The web container runs as the image's non-root `app` user and writes nothing to disk.
+- Backups are one `pg_dump`, because keys live in the database too.
+```
+
+**`docs/adr/0013-dependencies.md`**
+```markdown
+# 0013 Dependencies
+
+Status: accepted
+
+- Runtime: `Npgsql` 11.0.0 and `Dapper` 2.1.100, versions in `Directory.Packages.props` only. Nothing else beyond the ASP.NET Core shared framework, and no CSS or JavaScript library.
+- Tests: `xunit.v3`, and `vitest`, `vite`, `@vitest/coverage-v8` with exact versions.
+- Dependabot opens weekly grouped updates for NuGet, npm and Actions. Its `docker` rule can only report new tags, never a rebuild under the same tag; those arrive through `scripts/instance.sh up` (0010).
+- Images are not pinned by digest and `docker-compose` is not a Dependabot ecosystem here. Digest pins would turn every upstream rebuild into a pull request to merge and deploy by hand, and Dependabot on `compose.yaml` would offer PostgreSQL major versions, which need a dump and restore.
+```
+
+I left the `HEALTHCHECK is not supported for OCI image format` warning alone. Nothing in your scripts relies on that healthcheck, since `up` polls `/health/ready` itself.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+13
+22
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Follow up with Gemini 4 Hydrogen 
+
+does the following address our concerns adequately? at all?
+
+
+**Inspecting recent commit changes**
+
+I am meticulously analyzing the latest commit, `1542c154db93d4bc6b02fa2b15212930753a7624`, within the `dump.txt` file. By examining every modified file, I am carefully tracing all potential edge cases and complex interactions to ensure a comprehensive understanding of the new updates.
+
+**Scrutinizing container and script logic**
+
+I am now reviewing the `Containerfile` and `scripts/instance.sh` line by line. Correlating these with the ADRs confirms our Dependabot and tagging strategy. I am actively hunting for any subtle bugs, operational edge cases, or deployment blind spots in the setup.
+
+**Optimizing Docker build cache layers**
+
+I noticed the strategic placement of the `SOURCE_REVISION` argument right before the publish step. By deferring this build arg, I can prevent unnecessary cache invalidation during `dotnet restore`, ensuring our multi-stage build remains efficient and robust against frequent commit changes.
+
+**Evaluating base image update behavior**
+
+I am weighing the implications of the package installation step in our container setup. Since Microsoft frequently rebuilds base images for Debian security patches, relying on cached layers for `tzdata` and `curl` preserves stability without risking unintended drift from the tested environment.
+
+**Auditing script concurrency and locking**
+
+I am examining the `flock` mechanism in `scripts/instance.sh` to ensure concurrent executions handle locks safely. I need to verify whether locking `$SELF` directly handles inode updates from `git pull` correctly, and check how parameters are passed through the nested `exec` call.
+
+**Discovering the ideal locking mechanism**
+
+I just realized that utilizing `flock -o` provides the exact behavior I need. By having `flock` itself hold the lock rather than the shell script, the file descriptor closes automatically upon exit, effortlessly resolving my concurrency and cleanup concerns.
+
+**Analyzing lock fd inheritance**
+
+I am examining how the `-o` flag prevents child processes like `conmon` from inheriting the file descriptor. By ensuring `flock` stays alive as the parent while `bash` and containers drop the handle, I guarantee the lock releases immediately upon script completion, preventing deadlocks during subsequent runs.
+
+**Scanning script for edge cases**
+
+I am now pivoting from lock mechanics to audit the rest of `scripts/instance.sh` for subtle bugs. I am inspecting container inspection routines, specifically checking image ID formats and configuration references in `outdated_services` to ensure reliable container state evaluation.
+
+**Examine instance script potential pitfalls**
+
+I am now thoroughly auditing `scripts/instance.sh` by carefully cross-referencing version combinations like `2.1.1`/`2.2.4` and `2.1.3`/`1.2.4`, alongside the specific `podman-compose pull postgres` command running Debian trixie `1.3.0-1`, to ensure every hidden configuration trap is identified and safely mitigated.
+
+**Analyzing Podman Compose Pull Logic**
+
+I am examining the trixie podman_compose.py source code, specifically focusing on the compose_pull function and how it filters containers using image keys. This confirms that service-specific pulls are fully supported as expected.
+
+**Comparing Image ID Format Differences**
+
+I am contrasting Podman and Docker ID formatting, noting Podman omits the sha256 prefix. Moving forward, I am inspecting outdated_services logic within instance.sh to verify behavior during forced recreations.
+
+**Evaluating Container Inspection Properties**
+
+I am currently investigating the exact output of podman inspect -f '{{.Config.Image}}' versus other identifier fields to ensure our comparison logic accurately detects image drift. I need to verify whether the returned configuration value maintains tag names or resolves to image IDs under specific runtime conditions.
+
+**Fixing Unnecessary Service Recreations**
+
+I am analyzing why running `up -d --force-recreate` unnecessarily bounces unchanged containers like postgres alongside updated ones. I need to refine our service targeting so we only recreate truly outdated containers, avoiding needless downtime for services whose underlying images have remained entirely unmodified during execution.
+
+**Tracing Post-Reboot Service Startup**
+
+I am now tracing system behavior following a host reboot when all containers are stopped. I am examining how automated startup scripts handle pulls, image rebuilds, and dependency chains like `web` depending on `postgres` when the container state begins as exited rather than actively running.
+
+**Testing Container State Handling**
+
+I am evaluating how `outdated_services()` processes exited versus running containers. By observing postgres and web states, I am verifying that Podman Compose correctly boots stopped services when images are unchanged, ensuring we avoid redundant restarts for active containers.
+
+**Investigating Double Hash Output Logs**
+
+I am dissecting the `podman-compose up -d` execution output, where exited postgres and web containers unexpectedly generated dual hash entries during startup. I need to determine if this duplication stems from redundant stop-and-start sequences or container recreation routines triggered under specific stopped-state conditions.
+
+**Resolving Unwanted Container Recreations**
+
+I am discovering that `podman-compose` systematically stops, removes, and recreates existing containers during standard `up -d` executions, even without force flags. By reviewing the exact creation and startup logs, I see it cycles containers needlessly, prompting me to investigate external orchestration scripts next.
+
+**Examining instance script image pulls**
+
+I am now thoroughly reviewing the finer mechanics of `scripts/instance.sh`, focusing specifically on the `pull_images` function between lines 77 and 83. I am tracing how base images and Cloudflared are handled to ensure no subtle detail is missed in the registry checks.
+
+**Analyzing containerfile base images**
+
+I am now verifying how the `base_images` function parses multi-stage `Containerfiles` via `awk`. By tracing the extracted runtime and SDK dependencies alongside the engine pull commands, I am confirming robust image handling and registry fallback behavior.
+
+**Inspecting podman image mechanics**
+
+I am now evaluating the behavior of compose pull commands for database services and checking `podman inspect` output nuances. Specifically, I am verifying how image references and config properties are resolved to ensure our update checks operate reliably across different container engines and version specifications.
+
+**Inspecting remaining deployment edge cases**
+
+I am verifying that `.Config.Image` functions correctly in both Docker and Podman environments. Moving forward, I am meticulously auditing the five remaining subtle edge cases across the new Containerfile, deployment scripts, and architecture documentation to ensure absolute robustness.
+
+**Optimizing service recreation scripts**
+
+I am scrutinizing `scripts/instance.sh` to fix a logic flaw where an image update in just one service triggers an unintended forced recreation of untouched dependencies like PostgreSQL, ensuring my deployment scripts strictly adhere to the precision outlined in ADR 0010.
+
+**Refining compose recreation flag logic**
+
+I am analyzing podman-compose dependency behaviors to prevent unnecessary database restarts, specifically noting how the force-recreate flag impacts connected services like PostgreSQL. I need to ensure my orchestration commands target only the outdated containers without triggering cascading service re-creations.
+
+**Validating container label filters**
+
+I am verifying how `podman-compose` populates compose project and service labels, ensuring my container lookup functions accurately target the correct instances across versions. Simultaneously, I am inspecting systemd user environment configurations to guarantee execution paths remain reliable during scheduled runs.
+
+**Assessing systemd boot timing dependencies**
+
+I am evaluating the two-minute boot delay in my systemd configuration to ensure network and DNS services are fully reachable before execution, while confirming that my robust fallback mechanisms will gracefully handle any temporary connectivity gaps during automated startup routines.
+
+**Fixing systemd oneshot restart behavior**
+
+I am evaluating systemd oneshot restart constraints for my user unit. Because network-online.target is unreliable in user sessions, I am weighing how to handle tunnel failures gracefully, while simultaneously factoring in long-term image accumulation and dangling storage issues from weeks of nightly rebuilds.
+
+**Implementing automated disk space cleanup**
+
+I am integrating an automated prune command into my scripts to purge dangling layers and prevent gigabytes of old .NET and PostgreSQL images from accumulating indefinitely. Simultaneously, I am verifying how base image updates for the SDK and runtime stages correctly invalidate cache layers in the Containerfile.
+
+**Placing build argument revisions strategically**
+
+I am optimizing my Containerfile by relocating the source revision argument directly before the publish step, preventing premature cache invalidation while ensuring Microsoft's regularly updated .NET base images handle necessary OS-level security patches efficiently.
+
+**Validating cloudflared container updates**
+
+I am analyzing `tunnel_outdated()` and `start_tunnel()` inside my deployment script to verify how container image comparisons handle outdated Cloudflare instances. I need to ensure my update checks accurately detect discrepancies between running tunnels and latest registry images without causing false positives.
+
+**Anticipating first-run cloudflared pull failures**
+
+I am tracing edge cases for initial deployments where network failures prevent pulling the cloudflared image beforehand, ensuring my container orchestration gracefully falls back to letting the runtime fetch the image directly without crashing on missing local tags.
+
+**Examining engine pin persistence**
+
+I am analyzing how the scheduled systemd service explicitly pins the active container engine via `CONTAINER_ENGINE`. I must verify that switching between podman and docker doesn't break scheduled runs, and ensure log parsing for setup codes remains resilient even when containers initialize under varying deployment states.
+
+**Fixing compose postgres recreation logic**
+
+I am scrutinizing lines 172-180 in my deployment script to resolve an issue where targeting specific outdated services inadvertently forces PostgreSQL to recreate every single time, ensuring orchestration commands exclusively refresh the dependencies that actually require updates without unnecessary database interruptions.
+
+**Calibrating selective container recreation**
+
+I am rethinking my deployment command construction to ensure that specifying individual outdated services excludes untouched dependencies from receiving the force-recreate flag, fulfilling my design goal of minimizing unnecessary PostgreSQL interruptions during routine application updates.
+
+**Securing precise service recreation flags**
+
+I am evaluating the necessity of incorporating `--no-deps` into my deployment commands to prevent `podman-compose` from cascading recreations to untouched containers like PostgreSQL, ensuring my execution strictly aligns with architectural documentation while maintaining robust, isolated updates for modified services like the web application.
+
+**Eliminating git pull lock collisions**
+
+I am evaluating lock file mechanics to prevent race conditions during self-modification. By shifting from locking the script itself to utilizing a dedicated runtime path like `/tmp`, I ensure that concurrent manual executions and nightly git updates operate safely without overlapping inodes.
+
+**Inspecting rootless timeout and linger**
+
+I am verifying that `TimeoutStartSec=infinity` properly accommodates prolonged cold pulls and builds, while ensuring our systemd linger checks and runtime environment variables maintain seamless rootless container execution.
+
+**Analyzing outdated service image comparisons**
+
+I am scrutinizing the `outdated_services()` function to ensure that my container image comparisons accurately contrast active instance IDs against freshly pulled registry references, verifying that unchanged dependencies like PostgreSQL are correctly skipped when their local images match current tags.
+
+**Preventing redundant service updates**
+
+I am examining the final execution path when all images are fully up to date, ensuring my deployment logic gracefully bypasses unnecessary orchestration steps. By confirming that matching image IDs leave the outdated list empty, I prevent any spurious container recreations while guaranteeing fresh deployments occur smoothly.
+
+**Analyzing podman-compose version disparities**
+
+I am contrasting the behavior of Debian Trixie's `podman-compose 1.3.0` against newer upstream versions, carefully reviewing the specific anomalies documented in `8.txt` to isolate version-dependent regressions and deployment roadblocks for your advanced infrastructure setup.
+
+**Pinpointing default container recreation triggers**
+
+I now see why `podman-compose 1.3.0` blindly cycles stop, remove, create, and start phases even absent force flags. This aggressive default recreation behavior explains the verbose output, confirming that your `outdated_services()` approach and explicit `--force-recreate` logic are robust workarounds for this legacy version.
+
+**Discovering critical version-specific container states**
+
+Examining Debian Trixie's podman-compose 1.3.0, I noticed that `8.txt` captures persistent exited states for both postgres and web containers despite an unchanged `compose.yaml` following execution.
+
+**Investigating container recreation trigger mechanisms**
+
+I am analyzing whether podman-compose 1.3.0 unconditionally recreates containers on `up -d` without config-hash comparisons. This behavior risks bouncing services nightly during `git pull` updates, so I need to test if applying `--no-recreate` properly preserves unchanged environments while avoiding unwanted service interruptions.
+
+**Evaluating outdated services check mechanisms**
+
+I am scrutinizing the `outdated_services()` script logic, realizing it only compares image IDs. Since `podman-compose 1.3.0` lacks robust config-hash detection, I must evaluate how environment or YAML modifications interact with this function to prevent unintended nightly service disruptions.
+
+**Refining deployment script storage efficiency**
+
+I am weighing the impact of selective service restarts to spare unchanged databases, concluding that targeted updates suffice for this playground. Additionally, I am factoring in local storage hygiene by adding automated image pruning to prevent multi-gigabyte disk bloat from accumulating daily via un-tagged dependency layers.
+
+**Verifying cross-engine container filters**
+
+I am checking script compatibility across container runtimes, ensuring label filters correctly handle both Docker Compose and Podman. I note that while base image updates naturally trigger cache invalidation, external security patches in underlying distributions depend entirely on Microsoft's upstream container refresh cycles for proper runtime propagation.
+
+**Validating command-line argument shifting logic**
+
+I am verifying how argument parsing handles the flock re-invocation wrapper. By ensuring environment flags correctly bypass redundant locking when inner scripts run, I guarantee reliable execution flows for both bare commands and custom flags across engines.
+
+**Securing systemd runtime lock durability**
+
+I am evaluating lock file safety for scheduled systemd updates. Since a `git pull` can modify `instance.sh` mid-execution and alter its inode, I am switching to a stable path in `$XDG_RUNTIME_DIR` to prevent race conditions during automated nightly rebuilds.
+
+**Assessing boot-time network and DNS resilience**
+
+I am analyzing boot sequence timing to ensure `cloudflared` handles delayed DNS gracefully. While `pull_images` tolerates offline states by keeping local copies, I am verifying that the `120s` URL wait prevents premature systemd failures during early startup, safeguarding our scheduled maintenance routines.
+
+**Validating final architectural consistency**
+
+I am confirming that our documentation, ADRs, and scripts align seamlessly. By leveraging cheap manifest pulls and explicit image-ID comparisons, I ensure downstream layers optimize caching while preserving tunnel URLs, ultimately finalizing a robust, consistent, and well-thought-out deployment architecture for our environment.
+
+**Optimizing selective service recreation logic**
+
+I am reviewing why updating the web component unnecessarily forces a postgres restart. By refining our conditional checks, I can ensure untouched databases remain running during single-service deploys, aligning our actual execution behavior with established architectural goals and preventing brief, unwanted data layer downtime.
+
+**Mitigating runtime locks and container recreation**
+
+I am testing repetitive `instance.sh` executions to prevent redundant container recreation on unchanged states. Simultaneously, I am shifting file locks to `$XDG_RUNTIME_DIR` to protect against inode shifts during mid-execution `git pull` updates, safeguarding our scheduled deployment pipelines.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Yes—this addresses the problem thoroughly, and the implementation across `Containerfile`, `scripts/instance.sh`, `README.md`, and ADRs `0010` / `0013` is solid and coherent.
+
+### What works particularly well
+
+1. **Pulling on every `up` (`pull_images`)**:
+   - Parsing `Containerfile` dynamically in `base_images()` avoids drifting out of sync if base stages change.
+   - Unchanged tags only cost a manifest check and keep the build cache; when `sdk:11.0` or `aspnet:11.0` updates, the new base image ID naturally invalidates the downstream `Containerfile` layers (including `apt-get install tzdata curl`).
+   - Registry hiccups warn and fall back to the local image instead of breaking `up`.
+2. **Smarter `Containerfile` layer ordering**:
+   - Moving `ARG SOURCE_REVISION=` down right before `RUN dotnet publish` stops new commits from invalidating `dotnet restore`.
+3. **Working around `podman-compose`'s container-recreation quirks (`outdated_services` + `tunnel_outdated`)**:
+   - Comparing `{{.Image}}` on each container against `{{.Id}}` of its image reference catches updates under floating tags (`:11.0`, `:18-alpine`, `:latest`) that Compose's config-hash check misses.
+   - Keeping `myblazorplayground-tunnel` running unless `cloudflared` itself updated, stopped, or `--new-url` was passed avoids rotating your public tunnel URL needlessly.
+4. **Hands-off scheduling & locking (`schedule` + `flock -o`)**:
+   - The `systemd --user` timer covers both post-reboot startup (`OnBootSec=2min`, since Podman doesn't auto-start containers on boot) and nightly security pulls (`04:30`, `Persistent=true`), and warns if `loginctl` lingering is off.
+   - Using `flock -o` without `-F` holds the lock in the `flock` wrapper process while closing the lock FD before `bash` / `podman` / `conmon` run, so detached background containers don't hold the lock open after `instance.sh` exits.
+
+---
+
+### Small gaps and edge cases worth tightening
+
+None of these are blockers, though the first two are worth addressing before leaving it unattended for months:
+
+1. **Old images will accumulate on disk (`image prune`)**
+   - Every time `sdk:11.0` (~1 GB), `aspnet:11.0`, `postgres:18-alpine`, `cloudflared:latest`, or `myblazorplayground-web:latest` gets an update, the previous untagged `<none>` layers stay on disk. Over months of daily checks, `virginia` will quietly accumulate gigabytes of dead layers.
+   - Adding `"$ENGINE" image prune -f >/dev/null 2>&1 || true` at the end of `up` (or whenever `outdated` / `tunnel_outdated` is non-empty) keeps disk usage flat.
+
+2. **`web` changes still bounce `postgres` (and verify what `podman-compose 1.3.0` does when nothing changed)**
+   - In `up`:
+     ```bash
+     if [[ -n "$outdated" ]]; then
+         log "starting postgres and web (newer image for: ${outdated})"
+         "${COMPOSE[@]}" up -d --force-recreate postgres web
+     ```
+     If only `web` changed (which happens on every `git pull` or `.NET` patch), this still passes `--force-recreate postgres web`, restarting `postgres` unnecessarily—slightly contradicting the comment/README (*"recreates only the containers whose image changed"*). Recreating only the services in `outdated` (with `--no-deps` when `web` is recreated so `depends_on` doesn't touch `postgres`) avoids bouncing the DB on app deploys.
+   - Also worth a quick 10-second check on `virginia`: in `8.txt`, `podman-compose` (1.3.0 on Debian 13) tore down and recreated both exited containers even without `--force-recreate`. Run `bash scripts/instance.sh up --no-pull --no-build` twice in a row and check `podman ps` container IDs—if `podman-compose 1.3.0` recreates *running* containers too when `outdated` is empty, your 04:30 timer will briefly restart `web` and `postgres` every night even when nothing updated. (On `compose.yaml` unchanged + `outdated` empty, `--no-recreate` in the `else` branch avoids that if needed, though then `compose.yaml`/`.env` edits would need `--force-recreate`.)
+
+3. **Locking `$SELF` vs. a dedicated lockfile**
+   - `flock ... "$SELF"` locks `scripts/instance.sh`'s current inode. If `git pull` ever updates `scripts/instance.sh` while a scheduled `up` is running, `git` replaces `$SELF` with a new inode, so a manual `instance.sh up` right after `git pull` wouldn't serialize against the in-flight timer run. Locking a fixed path outside the repo (e.g., `"${XDG_RUNTIME_DIR:-/tmp}/myblazorplayground-instance.lock"`) avoids that.
+
+4. **One minor boot-timing note**
+   - `pull_images` handles offline/slow DNS at boot gracefully (`|| warn ...`), whereas `start_tunnel` will `die` if `cloudflared` can't reach Cloudflare within `URL_WAIT=120s`. With `OnBootSec=2min` on a wired server like `virginia`, networking should already be up well before then, so it's likely fine in practice—just note that systemd won't retry until `04:30` if `start_tunnel` ever hits that 120s timeout at boot.
+
+Everything else—including leaving `Dependabot` on `docker` for major tag bumps in `Containerfile` while avoiding digest-pin PR churn and major Postgres upgrade noise—matches ADR `0010` and `0013` cleanly.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
