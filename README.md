@@ -336,7 +336,7 @@ second script that exits and leaves the instance running:
 ```bash
 scripts/dev_instance.sh            # builds, opens the tunnel, prints the URL, and exits
 scripts/dev_instance.sh url        # that URL again, on stdout
-scripts/dev_instance.sh status     # what is running, with exit codes if it is not
+scripts/dev_instance.sh status     # what is running, and whether it answers; exits 1 if it does not
 scripts/dev_instance.sh logs       # the application's log (postgres and tunnel are arguments)
 scripts/dev_instance.sh diagnose   # both logs at once, with a key for reading them
 scripts/dev_instance.sh down       # the only thing that closes the tunnel; keeps the volumes
@@ -358,6 +358,15 @@ kept. A container whose image changed is replaced, and only that one, because De
 podman-compose recreates nothing for a new image under an old tag. `schedule` installs a systemd user
 timer that runs `up` after every boot and nightly, which also brings the site back after a reboot,
 when Podman restarts nothing by itself. It never runs `git pull`.
+
+What a timer run starts outlives the run (**F-134**). Under rootless Podman a container's `conmon`
+and port forwarder stay in the cgroup of whatever started them, and a oneshot unit kills everything
+left in its cgroup when it finishes — so the first timer run that had to start a container would
+have left it `Up` with nothing answering on its port, which is how My Blazor Playground went down on
+the same host. Every container start now runs in a systemd user scope of its own and the unit says
+`KillMode=process`; run `schedule` again once to install that unit. `up` also replaces a web
+container that runs without answering and a tunnel Cloudflare no longer has, and `status` exits 1
+when the instance is not serving.
 
 Every compose command it runs is under a deadline, and that is not belt-and-braces — the first
 version of this script hung forever on its first real run (**F-53**). Not in the script: inside

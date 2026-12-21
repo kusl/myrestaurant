@@ -1,22 +1,19 @@
-# Slice 77 — the images nobody asked about, and the SDK that stopped being a candidate
+# Slice 78 — the timer that would have killed what it started
 
-Extract at the repository root. Spec goes to **v1.62**, requirements to **revision 8**. Findings floor moves to **F-133**.
+Extract at the repository root. Spec goes to **v1.63**. Requirements stay at **revision 8**. Findings floor moves to **F-134**.
 
 ## Files in this archive
 
-This archive is the delta against commit `13727a1` (your tree as of the last dump, which matches the Slice 76 delivery).
+This archive is the delta against commit `eb8b310` (your tree as of the last dump, which matches the Slice 77 delivery).
 
 | Path | State |
 |---|---|
-| `scripts/dev_instance.sh` | changed — `up` pulls newer images and replaces only changed containers; `--no-pull`; `schedule` and `unschedule`; a lock for `up`, `down` and `reset`; comments removed, help is a here-document |
-| `global.json` | changed — floor `11.0.100`, no prereleases |
-| `.github/workflows/ci.yml` | changed — comments removed; parsed structure identical |
-| `README.md` | changed — prerequisites and the dev instance section |
-| `docs/OPERATIONS.md` | changed — §10a: image updates, the timer, a second project on the host, a corrected reboot claim |
-| `docs/TECHNICAL_SPECIFICATION.md` | changed — v1.62, §14.3a, F-133 register row |
-| `docs/REQUIREMENTS.md` | changed — revision 8, §2 runtime row |
-| `docs/DOCUMENTATION_REVIEW.md` | changed — F-133 |
-| `docs/BUILD_PROGRESS.md` | changed — Slice 77 |
+| `scripts/dev_instance.sh` | changed — every container start under Podman runs in a systemd user scope; the timer's service says `KillMode=process`; `up` replaces a running web container that does not answer, a web container made for another URL, and a dead tunnel; `status` probes locally and through the tunnel and exits 1 when not serving; stale-unit and failed-run warnings |
+| `README.md` | changed — the dev instance section |
+| `docs/OPERATIONS.md` | changed — §10a: what a timer run starts, the repairs, `status`'s exit code, the dead-tunnel rule |
+| `docs/TECHNICAL_SPECIFICATION.md` | changed — v1.63, §14.3a, F-134 register row |
+| `docs/DOCUMENTATION_REVIEW.md` | changed — F-134 and one residual |
+| `docs/BUILD_PROGRESS.md` | changed — Slice 78 |
 | `_CHANGES.md` | changed (this file) |
 
 **Files to DELETE: none. Files to ADD: none.**
@@ -28,21 +25,18 @@ This archive is the delta against commit `13727a1` (your tree as of the last dum
 ## On virginia
 
 ```bash
-cd ~/src/myrestaurant && git pull
-[ -f .env ] || cp .env.example .env
-scripts/dev_instance.sh
-scripts/dev_instance.sh schedule
-sudo loginctl enable-linger "$USER"
+cd ~/src/dotnet/myrestaurant && git pull
+bash scripts/dev_instance.sh schedule
+bash scripts/dev_instance.sh status
 ```
 
-The first `up` after this change pulls whatever has moved under the four tags since the host last pulled them, so it may rebuild and replace containers once. The timer runs four minutes after boot and at 05:15, apart from My Blazor Playground's two minutes and 04:30.
+`schedule` rewrites the installed service with `KillMode=process` and clears any failed state. Nothing needs restarting: the running containers were started from your SSH session, not by the timer, so they are not in danger. The tunnel keeps its URL until something listed in OPERATIONS §10a replaces it; the next tunnel this script opens also publishes cloudflared's metrics on `127.0.0.1:20291`.
 
 ## Veto points
 
-1. **The tunnel is replaced when cloudflared has a newer image**, which changes the URL and orphans passkeys registered on the old one. To keep the URL instead, delete the `tunnel_is_outdated` block before the `--new-url` check in `up`.
-2. **Nightly at 05:15.** `DEV_INSTANCE_SCHEDULE_CALENDAR` and `DEV_INSTANCE_SCHEDULE_BOOT_DELAY` change it when you run `schedule`.
-3. **No automatic prune.** Superseded images stay on disk until you run `podman image prune`.
-4. **`ci.yml` without comments.** Reverting is restoring the file from `13727a1`; the reason for `dotnet-version: "11.0.x"` is now in nothing but git history.
+1. **A dead tunnel is replaced, which changes the URL.** To keep a dead URL instead, delete the `tunnel_gone_reason` block after the `tunnel_is_outdated` block in `up`.
+2. **A stuck web container is replaced with postgres.** `DEV_INSTANCE_STUCK_WAIT` (60) is how long `up` waits for it to answer first. To replace web alone, drop `postgres` from that `replace_services` call.
+3. **`status` exits 1 when not serving.** Revert by making its last branch `exit 0`.
 
 ## Not verified
 

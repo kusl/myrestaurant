@@ -14,7 +14,7 @@ script exits and leaves them running.
   scripts/dev_instance.sh              bring it up, prove it answers, print the URL, EXIT
   scripts/dev_instance.sh up           the same thing, said out loud
   scripts/dev_instance.sh url          print the current public URL and nothing else
-  scripts/dev_instance.sh status       what is running, and where
+  scripts/dev_instance.sh status       what is running and whether it answers; exits 1 if it does not
   scripts/dev_instance.sh logs [what]  one container's log: web (default), postgres, or tunnel
   scripts/dev_instance.sh diagnose     why it is not serving: both logs, and how to read them
   scripts/dev_instance.sh down         stop the tunnel and the stack, KEEPING the named volumes
@@ -28,10 +28,15 @@ Flags:  --no-build  --no-cache  --no-pull  --new-url  --follow/-f  --tail N  --y
 'up' first asks the registries for newer builds of the images it runs under the same tags: the
 two .NET base images the Containerfile names, postgres, and cloudflared. An unchanged image costs
 a manifest request and no download. A container whose image changed is replaced, and only that
-one. --no-pull skips the question; an unreachable registry is a warning, not a failure.
+one. --no-pull skips the question; an unreachable registry is a warning, not a failure. A web
+container that is running and does not answer on this host is replaced with postgres.
+
+Under Podman every container this script starts is started in a systemd scope of its own, so
+the end of a timer run, or of an SSH session, cannot take its helper processes with it.
 
 A quick tunnel's hostname rotates whenever the tunnel container is replaced: on --new-url, when
-it is not running (after a reboot, always), and when cloudflared has a newer image. Passkeys
+it is not running (after a reboot, always), when cloudflared has a newer image, and when
+Cloudflare reports the tunnel gone or cloudflared reports no connection to Cloudflare. Passkeys
 registered on one URL do not carry to the next. Never bootstrap a real instance through one
 (§3.6, §14.3).
 USAGE
@@ -116,7 +121,9 @@ SETTLE_SECONDS="${DEV_INSTANCE_SETTLE_SECONDS:-20}"
 LOG_TAIL="${DEV_INSTANCE_LOG_TAIL:-40}"
 START_ATTEMPTS="${DEV_INSTANCE_START_ATTEMPTS:-3}"
 CRASH_LOOP_RESTARTS="${DEV_INSTANCE_CRASH_LOOP_RESTARTS:-3}"
+STUCK_WAIT="${DEV_INSTANCE_STUCK_WAIT:-60}"
 TUNNEL_CONTAINER="${DEV_INSTANCE_TUNNEL_CONTAINER:-myrestaurant_quicktunnel}"
+TUNNEL_METRICS="${DEV_INSTANCE_TUNNEL_METRICS:-127.0.0.1:20291}"
 CLOUDFLARED_IMAGE="${CLOUDFLARED_IMAGE:-docker.io/cloudflare/cloudflared:latest}"
 STATE_DIRECTORY="${DEV_INSTANCE_STATE_DIRECTORY:-${XDG_STATE_HOME:-${HOME}/.local/state}/myrestaurant}"
 STATE_FILE="${STATE_DIRECTORY}/dev-instance.env"
@@ -184,18 +191,34 @@ if command -v timeout >/dev/null 2>&1; then
     HAVE_TIMEOUT=1
 fi
 
+SCOPE=()
+if [[ "$ENGINE" == "podman" ]] && command -v systemd-run >/dev/null 2>&1 \
+    && systemctl --user show-environment >/dev/null 2>&1; then
+    SCOPE=(systemd-run --user --scope --quiet --collect --)
+fi
+
+detached() {
+    "${SCOPE[@]}" "$@"
+}
+
 compose_guarded() {
     local seconds="$1"
     shift
 
+    local prefix=()
+    if [[ "${1:-}" == "--detached" ]]; then
+        prefix=("${SCOPE[@]}")
+        shift
+    fi
+
     local status=0
     if (( HAVE_TIMEOUT )); then
-        timeout --kill-after=15s "${seconds}s" "${COMPOSE[@]}" "$@" || status=$?
+        timeout --kill-after=15s "${seconds}s" "${prefix[@]}" "${COMPOSE[@]}" "$@" || status=$?
         if (( status == 124 || status == 137 )); then
             return 124
         fi
     else
-        "${COMPOSE[@]}" "$@" || status=$?
+        "${prefix[@]}" "${COMPOSE[@]}" "$@" || status=$?
     fi
 
     return "$status"
@@ -294,7 +317,7 @@ start_if_stopped() {
     fi
 
     log "starting ${name} (it is ${state:-absent})…"
-    "$ENGINE" start "$name" >/dev/null 2>&1 || return 1
+    detached "$ENGINE" start "$name" >/dev/null 2>&1 || return 1
     [[ "$(container_state "$name")" == "running" ]]
 }
 
@@ -432,6 +455,39 @@ http_ok() {
     "$ENGINE" exec "$web" curl --fail --silent --output /dev/null --max-time 10 "$url" >/dev/null 2>&1
 }
 
+http_status() {
+    local url="$1" web code=""
+    case "$PROBE" in
+        curl)
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$url" 2>/dev/null || true)"
+            ;;
+        wget)
+            code="$({ wget --server-response --output-document=/dev/null --timeout=10 --tries=1 "$url" 2>&1 || true; } \
+                | awk '$1 ~ /^HTTP\// { code = $2 } END { print code }')"
+            ;;
+        *)
+            web="$(compose_container web)"
+            if [[ -n "$web" && "$(container_state "$web")" == "running" ]]; then
+                code="$("$ENGINE" exec "$web" curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$url" 2>/dev/null || true)"
+            fi
+            ;;
+    esac
+    [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
+    printf '%s\n' "$code"
+}
+
+web_is_stuck() {
+    local name deadline
+    name="$(compose_container web)"
+    [[ -n "$name" && "$(container_state "$name")" == "running" ]] || return 1
+    deadline=$(( $(date +%s) + STUCK_WAIT ))
+    while (( $(date +%s) < deadline )); do
+        http_ok "${TUNNEL_TARGET%/}/healthz/ready" && return 1
+        sleep 3
+    done
+    return 0
+}
+
 database_accepts_connections() {
     "$ENGINE" exec "$1" pg_isready --quiet >/dev/null 2>&1
 }
@@ -455,7 +511,7 @@ wait_for_database() {
             fi
             starts=$(( starts + 1 ))
             log "postgres is ${state:-absent} (exit code $(container_exit_code "$name")); starting it again (${starts}/${START_ATTEMPTS})."
-            "$ENGINE" start "$name" >/dev/null 2>&1 || true
+            detached "$ENGINE" start "$name" >/dev/null 2>&1 || true
             sleep 5
             continue
         fi
@@ -495,7 +551,7 @@ wait_for_application() {
             fi
             starts=$(( starts + 1 ))
             log "web is ${state:-absent} (exit code $(container_exit_code "$name")); starting it again (${starts}/${START_ATTEMPTS})."
-            "$ENGINE" start "$name" >/dev/null 2>&1 || true
+            detached "$ENGINE" start "$name" >/dev/null 2>&1 || true
             sleep 5
             continue
         fi
@@ -599,19 +655,74 @@ outdated_services() {
     done
 }
 
-replace_outdated_services() {
-    local service name
+replace_services() {
+    local reason="$1" service name
+    shift
     for service in "$@"; do
         name="$(compose_container "$service")"
         [[ -n "$name" ]] || continue
-        log "replacing ${name}: ${service} has a newer image under the same tag. Named volumes are kept."
+        log "replacing ${name}: ${reason}. Named volumes are kept."
         "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
         "$ENGINE" rm --force "$name" >/dev/null 2>&1 || true
+        if [[ -n "$(container_state "$name")" ]]; then
+            warn "${name} could not be removed; '${ENGINE} rm --force ${name}' will say why."
+        fi
     done
+}
+
+container_origin() {
+    "$ENGINE" inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null \
+        | sed -n 's/^RESTAURANT_PUBLIC_ORIGIN=//p' | head -n 1 || true
+}
+
+origin_is_stale() {
+    local name origin
+    name="$(compose_container web)"
+    [[ -n "$name" ]] || return 1
+    origin="$(container_origin "$name")"
+    [[ -n "$origin" && "$origin" != "$PUBLIC_URL" ]]
 }
 
 tunnel_is_outdated() {
     image_is_newer "$(container_image_id "$TUNNEL_CONTAINER")" "$(image_id "$CLOUDFLARED_IMAGE")"
+}
+
+tunnel_connected() {
+    [[ "$(http_status "http://${TUNNEL_METRICS}/ready")" != "503" ]]
+}
+
+public_status() {
+    local url="$1" code attempt
+    for attempt in 1 2 3; do
+        code="$(http_status "${url%/}/healthz/ready")"
+        [[ "$code" == "530" ]] || break
+        if (( attempt < 3 )); then
+            sleep 5
+        fi
+    done
+    printf '%s\n' "$code"
+}
+
+tunnel_gone_reason() {
+    local url code
+    url="$(tunnel_url)"
+    if [[ -z "$url" ]]; then
+        printf '%s\n' "it never announced a URL"
+        return 0
+    fi
+    if ! tunnel_connected; then
+        printf '%s\n' "cloudflared reports no connection to Cloudflare"
+        return 0
+    fi
+    code="$(public_status "$url")"
+    if [[ "$code" == "530" ]]; then
+        printf '%s\n' "Cloudflare answers 530 for ${url}, its page for a tunnel it no longer has"
+        return 0
+    fi
+    if [[ "$code" == "000" ]]; then
+        warn "could not reach ${url} from this host; the tunnel is kept."
+    fi
+    return 1
 }
 
 scheduled() {
@@ -626,9 +737,8 @@ warn_if_scheduled() {
     return 0
 }
 
-write_schedule() {
-    mkdir -p "$SCHEDULE_DIRECTORY"
-    cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service" <<UNIT
+service_unit() {
+    cat <<UNIT
 [Unit]
 Description=MyRestaurant dev instance: newer images, a rebuild, and the site kept up
 
@@ -638,7 +748,21 @@ WorkingDirectory=${PWD}
 Environment=CONTAINER_ENGINE=${ENGINE}
 ExecStart=/usr/bin/env bash "${SELF}" up
 TimeoutStartSec=2h
+KillMode=process
 UNIT
+}
+
+warn_if_unit_stale() {
+    scheduled || return 0
+    if [[ "$(cat "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service" 2>/dev/null || true)" != "$(service_unit)" ]]; then
+        warn "the installed ${SCHEDULE_UNIT}.service is not the one this script writes; '$SELF schedule' replaces it."
+    fi
+    return 0
+}
+
+write_schedule() {
+    mkdir -p "$SCHEDULE_DIRECTORY"
+    service_unit > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service"
     cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.timer" <<UNIT
 [Unit]
 Description=Run ${SCHEDULE_UNIT}.service after boot and every night
@@ -701,6 +825,47 @@ case "$COMMAND" in
         done
 
         echo
+        echo "serving:"
+        serving=1
+        local_result=0
+        http_ok "${TUNNEL_TARGET%/}/healthz/ready" || local_result=$?
+        case "$local_result" in
+            0) echo "  local:    ${TUNNEL_TARGET%/}/healthz/ready answers" ;;
+            2) echo "  local:    not probed (no curl or wget here, and no running web container to borrow one from)" ;;
+            *)
+                serving=0
+                echo "  local:    ${TUNNEL_TARGET%/}/healthz/ready does NOT answer"
+                ;;
+        esac
+        if ! tunnel_is_running; then
+            serving=0
+            echo "  public:   no tunnel is running"
+        else
+            status_url="$(tunnel_url)"
+            if [[ -z "$status_url" ]]; then
+                serving=0
+                echo "  public:   the tunnel never announced a URL"
+            elif ! tunnel_connected; then
+                serving=0
+                echo "  public:   ${status_url} — cloudflared reports no connection to Cloudflare"
+            else
+                status_code="$(public_status "$status_url")"
+                case "$status_code" in
+                    2??) echo "  public:   ${status_url} answers" ;;
+                    000) echo "  public:   ${status_url} could not be reached from this host" ;;
+                    530)
+                        serving=0
+                        echo "  public:   ${status_url} — Cloudflare answers 530: the tunnel is gone"
+                        ;;
+                    *)
+                        serving=0
+                        echo "  public:   ${status_url} — HTTP ${status_code}"
+                        ;;
+                esac
+            fi
+        fi
+
+        echo
         status_result=0
         compose_guarded "$COMPOSE_WAIT" ps || status_result=$?
         if (( status_result == 124 )); then
@@ -711,6 +876,15 @@ case "$COMMAND" in
             echo
             echo "schedule (systemd user timer ${SCHEDULE_UNIT}.timer):"
             systemctl --user list-timers --all "${SCHEDULE_UNIT}.timer" --no-pager || true
+            if systemctl --user is-failed --quiet "${SCHEDULE_UNIT}.service" 2>/dev/null; then
+                warn "the last timer run failed: journalctl --user -u ${SCHEDULE_UNIT}.service -n 80"
+            fi
+        fi
+        warn_if_unit_stale
+
+        if (( ! serving )); then
+            warn "not serving. '$0 up --no-build --no-pull' repairs what it can; '$0 diagnose' says why."
+            exit 1
         fi
         exit 0
         ;;
@@ -849,6 +1023,7 @@ RESETWARNING
         write_schedule
         systemctl --user daemon-reload
         systemctl --user enable --now "${SCHEDULE_UNIT}.timer" >/dev/null
+        systemctl --user reset-failed "${SCHEDULE_UNIT}.service" >/dev/null 2>&1 || true
         log "scheduled: '$SELF up' runs ${SCHEDULE_BOOT_DELAY} after every boot and at ${SCHEDULE_CALENDAR}."
         log "  it deploys this checkout as it stands and never runs 'git pull'."
         log "  each run:  journalctl --user -u ${SCHEDULE_UNIT}.service"
@@ -917,6 +1092,11 @@ if [[ -z "$PROBE" ]]; then
     log "no curl or wget on this host; readiness will be probed with the curl inside the web container."
 fi
 
+if [[ "$ENGINE" == "podman" && ${#SCOPE[@]} -eq 0 ]]; then
+    warn "no systemd user manager answers here, so the containers start in this command's own cgroup (F-134)."
+    warn "  From a systemd unit that is fatal unless the unit says KillMode=process; '$SELF schedule' writes one that does."
+fi
+
 if (( ! HAVE_TIMEOUT )); then
     warn "no 'timeout' on this host, so compose commands run with no deadline (F-53)."
     warn "  If one stops printing and never returns, Ctrl+C is safe: the containers it already"
@@ -967,6 +1147,15 @@ if (( ! NEW_URL )) && tunnel_is_running && tunnel_is_outdated; then
     "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
 fi
 
+if (( ! NEW_URL )) && tunnel_is_running; then
+    gone_reason=""
+    if gone_reason="$(tunnel_gone_reason)"; then
+        warn "the running tunnel is dead (${gone_reason}), so it is replaced."
+        warn "  its URL changes with it: passkeys registered against the old one stop matching."
+        "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+    fi
+fi
+
 if (( NEW_URL )) && tunnel_exists; then
     log "--new-url: discarding the existing tunnel. Passkeys registered against its URL stop working."
     "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
@@ -984,12 +1173,12 @@ else
     fi
 
     log "opening a quick tunnel to ${TUNNEL_TARGET} …"
-    "$ENGINE" run --detach \
+    detached "$ENGINE" run --detach \
         --name "$TUNNEL_CONTAINER" \
         --network host \
         --label "myrestaurant.role=quick-tunnel" \
         "$CLOUDFLARED_IMAGE" \
-        tunnel --no-autoupdate --url "$TUNNEL_TARGET" >/dev/null
+        tunnel --no-autoupdate --metrics "$TUNNEL_METRICS" --url "$TUNNEL_TARGET" >/dev/null
 
     log "waiting for the tunnel URL (up to ${URL_WAIT}s)…"
     deadline=$(( $(date +%s) + URL_WAIT ))
@@ -1012,12 +1201,20 @@ export RESTAURANT_PUBLIC_ORIGIN="$PUBLIC_URL"
 
 mapfile -t outdated < <(outdated_services)
 if (( ${#outdated[@]} > 0 )); then
-    replace_outdated_services "${outdated[@]}"
+    replace_services "a newer image under the same tag" "${outdated[@]}"
+fi
+
+if origin_is_stale; then
+    replace_services "it was created for another public URL" web
+elif web_is_stuck; then
+    warn "web is running and ${TUNNEL_TARGET%/}/healthz/ready has not answered for ${STUCK_WAIT}s (F-134)."
+    warn "  that is what a container looks like after its port forwarder was killed with a timer run."
+    replace_services "it is running and not answering on this host" web postgres
 fi
 
 log "starting postgres and web against that origin (deadline ${COMPOSE_WAIT}s)…"
 up_result=0
-compose_guarded "$COMPOSE_WAIT" up -d || up_result=$?
+compose_guarded "$COMPOSE_WAIT" --detached up -d || up_result=$?
 
 if (( up_result == 124 )); then
     report_deadline "$COMPOSE_WAIT" up -d
@@ -1165,7 +1362,7 @@ cat >&2 <<BANNER
   • Do NOT bootstrap a real, long-lived instance through a quick tunnel.
 
   scripts/dev_instance.sh url        the URL again, on stdout, for scripts
-  scripts/dev_instance.sh status     what is running
+  scripts/dev_instance.sh status     what is running, and whether it answers
   scripts/dev_instance.sh logs -f    the application's log, streamed
   scripts/dev_instance.sh diagnose   if it stops serving later
 ────────────────────────────────────────────────────────────────────────────
@@ -1212,6 +1409,8 @@ if (( SETTLE_SECONDS > 0 )); then
         log "public URL answered ${answered} of ${probes} probe(s). It is live."
     fi
 fi
+
+warn_if_unit_stale
 
 case "$LINGER" in
     yes)
