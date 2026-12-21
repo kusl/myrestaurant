@@ -1,4 +1,4 @@
-kushal@fedora:~/src/dotnet/MyDesktopApplication$ ssh virginia
+kushal@fedora:~/src/dotnet/myblazorplayground$ ssh virginia
 Linux virginia 6.12.122+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15) x86_64
 
 The programs included with the Debian GNU/Linux system are free software;
@@ -7,27 +7,27 @@ individual files in /usr/share/doc/*/copyright.
 
 Debian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent
 permitted by applicable law.
-Last login: Sat Dec 19 10:36:07 2026 from 100.105.139.82
+Last login: Mon Dec 21 11:05:03 2026 from 192.168.0.215
 kushal@virginia:~$ cd ~/src/dotnet/myrestaurant/; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/dev_instance.sh status
 On branch main
 Your branch is up to date with 'origin/main'.
 
 nothing to commit, working tree clean
 
-real	0m0.037s
-user	0m0.007s
-sys	0m0.010s
-remote: Enumerating objects: 17, done.
-remote: Counting objects: 100% (17/17), done.
-remote: Compressing objects: 100% (2/2), done.
-remote: Total 12 (delta 10), reused 12 (delta 10), pack-reused 0 (from 0)
-Unpacking objects: 100% (12/12), 3.84 KiB | 302.00 KiB/s, done.
+real	0m0.038s
+user	0m0.001s
+sys	0m0.017s
+remote: Enumerating objects: 60, done.
+remote: Counting objects: 100% (60/60), done.
+remote: Compressing objects: 100% (19/19), done.
+remote: Total 45 (delta 34), reused 37 (delta 26), pack-reused 0 (from 0)
+Unpacking objects: 100% (45/45), 222.91 KiB | 583.00 KiB/s, done.
 From https://github.com/kusl/myrestaurant
-   2da1ae7..307ebef  main       -> origin/main
+   b838587..bad9c6e  main       -> origin/main
 
-real	0m0.479s
-user	0m0.121s
-sys	0m0.062s
+real	0m0.839s
+user	0m0.461s
+sys	0m0.061s
 * remote origin
   Fetch URL: https://github.com/kusl/myrestaurant
   Push  URL: https://github.com/kusl/myrestaurant
@@ -40,18 +40,35 @@ sys	0m0.062s
   Local ref configured for 'git push':
     main pushes to main (local out of date)
 
-real	0m0.279s
-user	0m0.100s
-sys	0m0.033s
+real	0m0.296s
+user	0m0.094s
+sys	0m0.040s
 On branch main
-Your branch is behind 'origin/main' by 2 commits, and can be fast-forwarded.
+Your branch is behind 'origin/main' by 5 commits, and can be fast-forwarded.
   (use "git pull" to update your local branch)
 
 nothing to commit, working tree clean
-Updating 2da1ae7..307ebef
+Updating b838587..bad9c6e
 Fast-forward
- docs/llm/vendor/virginia-terminal.txt | 405 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-------------------------------------------------------------------------
- 1 file changed, 226 insertions(+), 179 deletions(-)
+ README.md                                      |   11 +-
+ _CHANGES.md                                    |   38 +-
+ docs/BUILD_PROGRESS.md                         |   20 +
+ docs/DOCUMENTATION_REVIEW.md                   |    4 +-
+ docs/OPERATIONS.md                             |   10 +-
+ docs/TECHNICAL_SPECIFICATION.md                |    6 +-
+ docs/llm/dump.txt                              |  368 ++++++++--
+ docs/llm/vendor/claude-111.txt                 |   50 ++
+ docs/llm/vendor/claude-output.txt              |  368 ++++++++--
+ docs/llm/vendor/myrestaurant-slice-78.tar.gz   |  Bin 0 -> 174289 bytes
+ docs/llm/vendor/output/2026-12-21-11-04-18.txt | 5741 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/llm/vendor/output/2026-12-21-12-16-04.txt | 5727 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/llm/vendor/terminal.txt                   |  154 +++--
+ scripts/dev_instance.sh                        |  237 ++++++-
+ 14 files changed, 12474 insertions(+), 260 deletions(-)
+ create mode 100644 docs/llm/vendor/claude-111.txt
+ create mode 100644 docs/llm/vendor/myrestaurant-slice-78.tar.gz
+ create mode 100644 docs/llm/vendor/output/2026-12-21-11-04-18.txt
+ create mode 100644 docs/llm/vendor/output/2026-12-21-12-16-04.txt
 On branch main
 Your branch is up to date with 'origin/main'.
 
@@ -64,94 +81,358 @@ tunnel:   myrestaurant_quicktunnel (running)
 url:      https://alert-jeff-polymer-lying.trycloudflare.com
 
 containers (engine):
-  postgres:  myrestaurant_postgres_1 (running, health: healthy)
-  web:       myrestaurant_web_1 (running, health: healthy)
+  postgres:  myrestaurant_postgres_1 (running, health: healthy, restarted 1x)
+  web:       myrestaurant_web_1 (stopped, exit code 0)
 
-CONTAINER ID  IMAGE                                 COMMAND     CREATED       STATUS                 PORTS                     NAMES
-557e3d72a7c1  docker.io/library/postgres:17-alpine  postgres    32 hours ago  Up 32 hours (healthy)  127.0.0.1:5432->5432/tcp  myrestaurant_postgres_1
-0457b36d1586  localhost/myrestaurant_web:latest                 32 hours ago  Up 32 hours (healthy)  127.0.0.1:8080->8080/tcp  myrestaurant_web_1
+'web' is not running. Read why:
+  scripts/dev_instance.sh logs web      its own log
+  scripts/dev_instance.sh diagnose                    both logs, with a key for reading them
+
+serving:
+  local:    http://127.0.0.1:8080/healthz/ready does NOT answer
+  public:   https://alert-jeff-polymer-lying.trycloudflare.com — HTTP 502
+
+CONTAINER ID  IMAGE                                 COMMAND     CREATED      STATUS                            PORTS                     NAMES
+bf31ca3afd7a  docker.io/library/postgres:17-alpine  postgres    7 hours ago  Up 7 hours (healthy)              127.0.0.1:5432->5432/tcp  myrestaurant_postgres_1
+624e872200cd  localhost/myrestaurant_web:latest                 7 hours ago  Exited (0) 7 hours ago (healthy)  127.0.0.1:8080->8080/tcp  myrestaurant_web_1
 
 schedule (systemd user timer myrestaurant-dev-instance.timer):
-NEXT                        LEFT LAST                         PASSED UNIT                            ACTIVATES                        
-Mon 2026-12-21 05:15:00 EST  11h Sun 2026-12-20 05:15:01 EST 12h ago myrestaurant-dev-instance.timer myrestaurant-dev-instance.service
+NEXT                        LEFT LAST                        PASSED UNIT                            ACTIVATES                        
+Tue 2026-12-22 05:15:00 EST  16h Mon 2026-12-21 05:15:02 EST 7h ago myrestaurant-dev-instance.timer myrestaurant-dev-instance.service
 
 1 timers listed.
+[dev-instance] warning: the last timer run failed: journalctl --user -u myrestaurant-dev-instance.service -n 80
+[dev-instance] warning: the installed myrestaurant-dev-instance.service is not the one this script writes; '/home/kushal/src/dotnet/myrestaurant/scripts/dev_instance.sh schedule' replaces it.
+[dev-instance] warning: not serving. 'scripts/dev_instance.sh up --no-build --no-pull' repairs what it can; 'scripts/dev_instance.sh diagnose' says why.
 
-real	0m2.549s
-user	0m1.755s
-sys	0m0.616s
-kushal@virginia:~/src/dotnet/myrestaurant$ cd ~/src/dotnet/myblazorplayground; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/instance.sh status
+real	0m3.229s
+user	0m2.050s
+sys	0m0.723s
+kushal@virginia:~/src/dotnet/myrestaurant$ cd ~/src/dotnet/myrestaurant/; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/dev_instance.sh down
 On branch main
 Your branch is up to date with 'origin/main'.
 
 nothing to commit, working tree clean
 
-real	0m0.032s
-user	0m0.001s
-sys	0m0.015s
-remote: Enumerating objects: 12, done.
-remote: Counting objects: 100% (12/12), done.
-remote: Compressing objects: 100% (4/4), done.
-remote: Total 7 (delta 3), reused 7 (delta 3), pack-reused 0 (from 0)
-Unpacking objects: 100% (7/7), 3.16 KiB | 539.00 KiB/s, done.
-From https://github.com/kusl/myblazorplayground
-   53af076..46c6ec5  main       -> origin/main
+real	0m0.080s
+user	0m0.072s
+sys	0m0.008s
 
-real	0m0.390s
-user	0m0.126s
-sys	0m0.039s
+real	0m0.306s
+user	0m0.096s
+sys	0m0.052s
 * remote origin
-  Fetch URL: https://github.com/kusl/myblazorplayground
-  Push  URL: https://github.com/kusl/myblazorplayground
+  Fetch URL: https://github.com/kusl/myrestaurant
+  Push  URL: https://github.com/kusl/myrestaurant
   HEAD branch: main
   Remote branches:
-    dependabot/npm_and_yarn/tests/js/npm-cfc9f19589                     tracked
-    main                                                                tracked
-    refs/remotes/origin/dependabot/npm_and_yarn/tests/js/npm-a3488e8a54 stale (use 'git remote prune' to remove)
-    refs/remotes/origin/dependabot/npm_and_yarn/tests/js/npm-f7d7eb132a stale (use 'git remote prune' to remove)
-    refs/remotes/origin/dependabot/nuget/nuget-7c59186afd               stale (use 'git remote prune' to remove)
+    dependabot/nuget/Microsoft.Playwright-1.66.0 tracked
+    main                                         tracked
   Local branch configured for 'git pull':
     main merges with remote main
   Local ref configured for 'git push':
-    main pushes to main (local out of date)
+    main pushes to main (up to date)
 
-real	0m0.298s
-user	0m0.103s
-sys	0m0.022s
-On branch main
-Your branch is behind 'origin/main' by 1 commit, and can be fast-forwarded.
-  (use "git pull" to update your local branch)
-
-nothing to commit, working tree clean
-Updating 53af076..46c6ec5
-Fast-forward
- docs/llm/vendor/virginia-terminal/9.txt | 153 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
- 1 file changed, 153 insertions(+)
- create mode 100644 docs/llm/vendor/virginia-terminal/9.txt
+real	0m0.263s
+user	0m0.096s
+sys	0m0.023s
 On branch main
 Your branch is up to date with 'origin/main'.
 
 nothing to commit, working tree clean
-CONTAINER ID  IMAGE                                    COMMAND     CREATED       STATUS                 PORTS                     NAMES
-f547b39b42b0  docker.io/library/postgres:18-alpine     postgres    33 hours ago  Up 33 hours (healthy)  127.0.0.1:5433->5432/tcp  myblazorplayground_postgres_1
-02e779d84f0c  localhost/myblazorplayground-web:latest              33 hours ago  Up 14 hours            127.0.0.1:8090->8080/tcp  myblazorplayground_web_1
-CONTAINER ID  IMAGE                                    COMMAND               CREATED       STATUS       PORTS       NAMES
-9e470a09d317  docker.io/cloudflare/cloudflared:latest  tunnel --no-autou...  33 hours ago  Up 33 hours              myblazorplayground-tunnel
-[instance] warning: site: not answering at http://127.0.0.1:8090
-[instance] tunnel: https://emerging-extremely-instrumentation-aviation.trycloudflare.com
-NEXT                        LEFT LAST                         PASSED UNIT                              ACTIVATES                          
-Mon 2026-12-21 04:30:00 EST  10h Sun 2026-12-20 04:30:01 EST 13h ago myblazorplayground-instance.timer myblazorplayground-instance.service
+Already up to date.
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+[dev-instance] closing the quick tunnel (myrestaurant_quicktunnel) — its URL dies here.
+[dev-instance] stopping the stack…
+myrestaurant_web_1
+Error: container bf31ca3afd7aeb74167133315e4f78a25ea1f018937e340c606892620af3843a conmon exited prematurely, exit code could not be retrieved: internal libpod error
+myrestaurant_web_1
+myrestaurant_postgres_1
+7f3cde9b43b0a42d94c04f32b03da8cdcb765dd3d01589ad570702c96e2fe872
+myrestaurant_default
+[dev-instance] down. Named volumes are untouched: the database and the Data Protection key ring survive.
+[dev-instance]   'reset' is what removes them, and it is the only thing that will.
+[dev-instance] warning: the timer from '/home/kushal/src/dotnet/myrestaurant/scripts/dev_instance.sh schedule' runs 'up' again after the next boot and at *-*-* 05:15:00.
+[dev-instance] warning:   '/home/kushal/src/dotnet/myrestaurant/scripts/dev_instance.sh unschedule' stops that.
+
+real	0m2.127s
+user	0m1.145s
+sys	0m0.467s
+kushal@virginia:~/src/dotnet/myrestaurant$ cd ~/src/dotnet/myrestaurant/; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/dev_instance.sh up
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+
+real	0m0.011s
+user	0m0.000s
+sys	0m0.011s
+
+real	0m0.284s
+user	0m0.101s
+sys	0m0.036s
+* remote origin
+  Fetch URL: https://github.com/kusl/myrestaurant
+  Push  URL: https://github.com/kusl/myrestaurant
+  HEAD branch: main
+  Remote branches:
+    dependabot/nuget/Microsoft.Playwright-1.66.0 tracked
+    main                                         tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.279s
+user	0m0.107s
+sys	0m0.029s
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+Already up to date.
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+[compose-substitution] 1 of the variables compose.yaml interpolates are not supplied by the environment
+[compose-substitution]   or by .env, so they depend on the engine applying the default after ':-'. Asking the engine…
+[compose-substitution] the engine applied every default. Nothing to do.
+[dev-instance] warning: .env pins RESTAURANT_PUBLIC_ORIGIN. The tunnel URL takes precedence for this instance
+[dev-instance] warning:   (the process environment beats .env), so that line will not be what is served.
+[dev-instance] asking the registries for newer builds of the images this instance runs…
+[dev-instance]   an unchanged image costs a manifest request and no download; the build cache stays.
+[dev-instance]   checked mcr.microsoft.com/dotnet/sdk:11.0
+[dev-instance]   checked mcr.microsoft.com/dotnet/aspnet:11.0
+[dev-instance]   checked docker.io/cloudflare/cloudflared:latest
+Trying to pull docker.io/library/postgres:17-alpine...
+Getting image source signatures
+Copying blob 574f973f7101 skipped: already exists  
+Copying blob bb61f8e6075d skipped: already exists  
+Copying blob 70b1bfeec3f8 skipped: already exists  
+Copying blob eeddd9e6ccef skipped: already exists  
+Copying blob 7246a447f5c5 skipped: already exists  
+Copying blob 213527543bc1 skipped: already exists  
+Copying blob 0acea3ff5eef skipped: already exists  
+Copying blob 50fae9c942c2 skipped: already exists  
+Copying blob da0a1c98e295 skipped: already exists  
+Copying config 14ade0acda done   | 
+Writing manifest to image destination
+[dev-instance]   checked the postgres image
+[dev-instance] building the web image — the .NET SDK runs INSIDE the builder, so this host needs no dotnet.
+[dev-instance]   on a cold host with nothing cached this is tens of minutes. Nothing is public yet.
+[1/2] STEP 1/7: FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
+[1/2] STEP 2/7: WORKDIR /source
+--> Using cache 5a31b08d9252e10ab83b991cc70fdee5e6b76ccc082efb60bbce3fbb4f098ef2
+--> 5a31b08d9252
+[1/2] STEP 3/7: ARG VERSION=1.0.0
+--> Using cache ad139bf0d402b625324b782047bba98af8fd1304c9c46ec7ee01e1a0195827fd
+--> ad139bf0d402
+[1/2] STEP 4/7: ARG SOURCE_REVISION=
+--> Using cache c82534714ed0f4c7690eb24b49c79eb4edcfcda9ad408f4c7384fd1c29e6d0ff
+--> c82534714ed0
+[1/2] STEP 5/7: COPY . .
+--> Using cache ae210fe4164fa8f8e40e00fea9848b0431257ae415f52f3fabbb718643f8b443
+--> ae210fe4164f
+[1/2] STEP 6/7: RUN set -eu;     unexpected='';     for entry in * .[!.]*; do         [ -e "$entry" ] || continue;         case "$entry" in             .editorconfig|Directory.Build.props|Directory.Packages.props|global.json|src) ;;             *) unexpected="${unexpected} ${entry}" ;;         esac;     done;     missing='';     for required in         .editorconfig         Directory.Build.props         Directory.Packages.props         global.json         src/MyRestaurant.Domain/MyRestaurant.Domain.csproj         src/MyRestaurant.DataAccess/MyRestaurant.DataAccess.csproj         src/MyRestaurant.WebApplication/MyRestaurant.WebApplication.csproj     ; do         [ -e "$required" ] || missing="${missing} ${required}";     done;     stale="$(find src -type d -name bin -o -type d -name obj 2>/dev/null | tr '\n' ' ')";     if [ -n "$unexpected" ] || [ -n "$missing" ] || [ -n "$stale" ]; then         echo 'BUILD CONTEXT REJECTED — .dockerignore did not take effect (see F-45).' >&2;         [ -z "$unexpected" ] || echo "  not allowed here:  ${unexpected# }" >&2;         [ -z "$missing" ]    || echo "  required, absent:  ${missing# }" >&2;         [ -z "$stale" ]      || echo "  local build output:${stale%% }" >&2;         echo '' >&2;         echo '  The context root must contain exactly: .editorconfig Directory.Build.props' >&2;         echo '  Directory.Packages.props global.json src' >&2;         echo '' >&2;         echo '  Most likely: .dockerignore is missing from the context root, a .containerignore' >&2;         echo '  is shadowing it (podman prefers that name when both exist), or --ignorefile was' >&2;         echo '  passed. Anything else here was copied into this builder, and on a host that has' >&2;         echo '  taken a backup that includes the Data Protection key ring in the clear.' >&2;         exit 1;     fi;     echo "build context accepted: $(find . -type f | wc -l) file(s)"
+build context accepted: 196 file(s)
+--> 42918df22e50
+[1/2] STEP 7/7: RUN INFORMATIONAL_VERSION="${VERSION}${SOURCE_REVISION:++${SOURCE_REVISION}}"     && echo "building MyRestaurant ${INFORMATIONAL_VERSION}"     && dotnet publish src/MyRestaurant.WebApplication/MyRestaurant.WebApplication.csproj         --configuration Release         --output /app/publish         /p:UseAppHost=false         /p:Version="${VERSION}"         /p:InformationalVersion="${INFORMATIONAL_VERSION}"
+building MyRestaurant 1.0.0+bad9c6eb178ceb2301dd9cfbd21ac1b46c9bf1da
+  Determining projects to restore...
+  Restored /source/src/MyRestaurant.Domain/MyRestaurant.Domain.csproj (in 518 ms).
+  Restored /source/src/MyRestaurant.DataAccess/MyRestaurant.DataAccess.csproj (in 3.99 sec).
+  Restored /source/src/MyRestaurant.WebApplication/MyRestaurant.WebApplication.csproj (in 4 sec).
+  MyRestaurant.Domain -> /source/src/MyRestaurant.Domain/bin/Release/net11.0/MyRestaurant.Domain.dll
+  MyRestaurant.DataAccess -> /source/src/MyRestaurant.DataAccess/bin/Release/net11.0/MyRestaurant.DataAccess.dll
+  MyRestaurant.WebApplication -> /source/src/MyRestaurant.WebApplication/bin/Release/net11.0/MyRestaurant.WebApplication.dll
+  MyRestaurant.WebApplication -> /app/publish/
+--> 7d4383227fc4
+[2/2] STEP 1/7: FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+[2/2] STEP 2/7: WORKDIR /app
+--> Using cache 6e5d60496cbf5a96d566468897800dae38784ba5b51e2d19022e4fc1df355551
+--> 6e5d60496cbf
+[2/2] STEP 3/7: RUN apt-get update     && apt-get install -y --no-install-recommends tzdata curl     && rm -rf /var/lib/apt/lists/*
+--> Using cache 83f4ac5cda16c39f3fcdee1dd3c71b5309a730c8947d40aa5ebe59902c0bebd8
+--> 83f4ac5cda16
+[2/2] STEP 4/7: COPY --from=build /app/publish .
+--> 94af3e22e313
+[2/2] STEP 5/7: ENV ASPNETCORE_URLS=http://+:8080     ASPNETCORE_ENVIRONMENT=Production     DOTNET_EnableDiagnostics=0
+--> e54bf9ad766b
+[2/2] STEP 6/7: EXPOSE 8080
+--> fbd3a785a73b
+[2/2] STEP 7/7: ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
+[2/2] COMMIT myrestaurant_web
+--> f9bebae394c2
+Successfully tagged localhost/myrestaurant_web:latest
+f9bebae394c29e7033c6c195227b1337108f177d47642b7a9b525a59d0ef5b7e
+[dev-instance] image built.
+[dev-instance] opening a quick tunnel to http://127.0.0.1:8080 …
+[dev-instance] waiting for the tunnel URL (up to 120s)…
+[dev-instance] public URL: https://method-rep-implied-essex.trycloudflare.com
+
+[dev-instance] warning: web is running and http://127.0.0.1:8080/healthz/ready has not answered for 60s (F-134).
+[dev-instance] warning:   that is what a container looks like after its port forwarder was killed with a timer run.
+[dev-instance] replacing myblazorplayground_web_1: it is running and not answering on this host. Named volumes are kept.
+[dev-instance] replacing myblazorplayground_postgres_1: it is running and not answering on this host. Named volumes are kept.
+[dev-instance] starting postgres and web against that origin (deadline 240s)…
+7acee74ae30e9125d31dfd5df3c41a684d78b7be52505520f0f715ad009e27a7
+54f477a6347d9fcfd5e91faa94579aa20a7c2f10c0f1725019af8775ef05e81a
+myrestaurant_postgres_1
+e001bd9ebf88c34ba0f1e5f761f0b827d1b508df6027dffa96f648cbe3042186
+myrestaurant_web_1
+[dev-instance] containers (engine):
+  postgres:  myrestaurant_postgres_1 (running, health: healthy)
+  web:       myrestaurant_web_1 (running, health: starting)
+[dev-instance] waiting for postgres to accept connections (up to 180s)…
+[dev-instance] postgres is accepting connections.
+[dev-instance] waiting for http://127.0.0.1:8080/healthz/ready (up to 300s; first boot runs the migrations)…
+[dev-instance] the app is ready on this host.
+
+────────────────────────────────────────────────────────────────────────────
+  DEV INSTANCE — DETACHED
+
+  PUBLIC URL:  https://method-rep-implied-essex.trycloudflare.com
+
+  • This keeps running after this command exits and after you log out.
+    Stop it with:  scripts/dev_instance.sh down
+  • Re-running 'up' REUSES this URL while the tunnel is running and its
+    image is current. A reboot, a newer cloudflared, or '--new-url' mints a
+    new one; every passkey registered on the old URL stops matching.
+  • Passkeys work here (per-request RP ID, ADR-0005). Password + TOTP is the
+    baseline that survives a URL change.
+  • Do NOT bootstrap a real, long-lived instance through a quick tunnel.
+
+  scripts/dev_instance.sh url        the URL again, on stdout, for scripts
+  scripts/dev_instance.sh status     what is running, and whether it answers
+  scripts/dev_instance.sh logs -f    the application's log, streamed
+  scripts/dev_instance.sh diagnose   if it stops serving later
+────────────────────────────────────────────────────────────────────────────
+
+[dev-instance] holding 20s to confirm the public URL answers, then releasing this terminal…
+[dev-instance] public URL answered 4 of 4 probe(s). It is live.
+[dev-instance] warning: the installed myrestaurant-dev-instance.service is not the one this script writes; '/home/kushal/src/dotnet/myrestaurant/scripts/dev_instance.sh schedule' replaces it.
+[dev-instance] lingering is enabled for kushal, so these containers survive logout.
+[dev-instance] releasing the terminal. The instance keeps running.
+
+real	2m48.178s
+user	0m21.612s
+sys	0m8.138s
+kushal@virginia:~/src/dotnet/myrestaurant$ 
+kushal@virginia:~/src/dotnet/myrestaurant$ cd ~/src/dotnet/myrestaurant/; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/dev_instance.sh schedule
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+
+real	0m0.011s
+user	0m0.000s
+sys	0m0.011s
+
+real	0m0.310s
+user	0m0.119s
+sys	0m0.033s
+* remote origin
+  Fetch URL: https://github.com/kusl/myrestaurant
+  Push  URL: https://github.com/kusl/myrestaurant
+  HEAD branch: main
+  Remote branches:
+    dependabot/nuget/Microsoft.Playwright-1.66.0 tracked
+    main                                         tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.307s
+user	0m0.107s
+sys	0m0.024s
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+Already up to date.
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+[dev-instance] scheduled: '/home/kushal/src/dotnet/myrestaurant/scripts/dev_instance.sh up' runs 4min after every boot and at *-*-* 05:15:00.
+[dev-instance]   it deploys this checkout as it stands and never runs 'git pull'.
+[dev-instance]   each run:  journalctl --user -u myrestaurant-dev-instance.service
+[dev-instance]   now:       systemctl --user start myrestaurant-dev-instance.service
+
+real	0m0.654s
+user	0m0.055s
+sys	0m0.036s
+kushal@virginia:~/src/dotnet/myrestaurant$ cd ~/src/dotnet/myrestaurant/; time git status; time git fetch; time git remote show origin; git status; git pull; git status; time bash scripts/dev_instance.sh status
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+
+real	0m0.011s
+user	0m0.005s
+sys	0m0.006s
+
+real	0m0.303s
+user	0m0.111s
+sys	0m0.035s
+* remote origin
+  Fetch URL: https://github.com/kusl/myrestaurant
+  Push  URL: https://github.com/kusl/myrestaurant
+  HEAD branch: main
+  Remote branches:
+    dependabot/nuget/Microsoft.Playwright-1.66.0 tracked
+    main                                         tracked
+  Local branch configured for 'git pull':
+    main merges with remote main
+  Local ref configured for 'git push':
+    main pushes to main (up to date)
+
+real	0m0.272s
+user	0m0.098s
+sys	0m0.039s
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+Already up to date.
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+engine:   podman
+compose:  podman-compose
+project:  myrestaurant
+state:    /home/kushal/.local/state/myrestaurant/dev-instance.env
+tunnel:   myrestaurant_quicktunnel (running)
+url:      https://method-rep-implied-essex.trycloudflare.com
+
+containers (engine):
+  postgres:  myrestaurant_postgres_1 (running, health: healthy)
+  web:       myrestaurant_web_1 (running, health: healthy)
+
+serving:
+  local:    http://127.0.0.1:8080/healthz/ready answers
+  public:   https://method-rep-implied-essex.trycloudflare.com answers
+
+CONTAINER ID  IMAGE                                 COMMAND     CREATED         STATUS                   PORTS                     NAMES
+54f477a6347d  docker.io/library/postgres:17-alpine  postgres    55 seconds ago  Up 56 seconds (healthy)  127.0.0.1:5432->5432/tcp  myrestaurant_postgres_1
+e001bd9ebf88  localhost/myrestaurant_web:latest                 55 seconds ago  Up 55 seconds (healthy)  127.0.0.1:8080->8080/tcp  myrestaurant_web_1
+
+schedule (systemd user timer myrestaurant-dev-instance.timer):
+NEXT                        LEFT LAST                        PASSED UNIT                            ACTIVATES                        
+Tue 2026-12-22 05:15:00 EST  16h Mon 2026-12-21 05:15:02 EST 7h ago myrestaurant-dev-instance.timer myrestaurant-dev-instance.service
 
 1 timers listed.
 
-real	0m0.710s
-user	0m0.534s
-sys	0m0.188s
-kushal@virginia:~/src/dotnet/myblazorplayground$ systemctl status myblazorplayground-instance.timer
-Unit myblazorplayground-instance.timer could not be found.
-kushal@virginia:~/src/dotnet/myblazorplayground$ systemctl status myblazorplayground-instance.service
-Unit myblazorplayground-instance.service could not be found.
-kushal@virginia:~/src/dotnet/myblazorplayground$ exit
+real	0m3.124s
+user	0m2.042s
+sys	0m0.713s
+kushal@virginia:~/src/dotnet/myrestaurant$ exit
 logout
 Connection to virginia closed.
-kushal@fedora:~/src/dotnet/MyDesktopApplication$ 
+kushal@fedora:~/src/dotnet/myblazorplayground$ 
