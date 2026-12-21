@@ -7,17 +7,17 @@
 
 DUMP METADATA
 ═════════════════════════════════════════════════════════════════════════════════
-  Generated at   : 2026-12-21T11:04:18-05:00
+  Generated at   : 2026-12-21T12:16:04-05:00
   Generator      : export.sh
 
 REPOSITORY METADATA
 ═════════════════════════════════════════════════════════════════════════════════
   Repository root: /home/kushal/src/dotnet/myrestaurant
   Branch         : main
-  Commit (full)  : eb8b310e42c16d744a0d1cf219cb809021c93400
-  Commit (short) : eb8b310
-  Commit date    : 2026-12-21 11:04:07 -0500
-  Commit message : add prompt
+  Commit (full)  : 3c3959e9a9c2114fca8fbf5b13a791c32aa3b436
+  Commit (short) : 3c3959e
+  Commit date    : 2026-12-21 12:15:53 -0500
+  Commit message : add claude response
   Remote origin  : git@github.com:kusl/myrestaurant.git
   Files included : 391
   Withheld paths : docs/llm/, docs/progress/
@@ -35,7 +35,7 @@ NOT EVERYTHING TRACKED IS BELOW
 GIT WORKING TREE STATUS (first 20 lines)
 ═════════════════════════════════════════════════════════════════════════════════
  M docs/llm/vendor/claude-output.txt
-?? docs/llm/vendor/output/2026-12-21-11-04-18.txt
+?? docs/llm/vendor/output/2026-12-21-12-16-04.txt
 
 ################################################################################
 # FILE: export.sh  [THIS SCRIPT — included for full context]
@@ -2278,8 +2278,8 @@ ENTRYPOINT ["dotnet", "MyRestaurant.WebApplication.dll"]
 
 --- METADATA ---
   Relative path:         README.md
-  Size:                  38.9 KiB (39813 bytes)
-  SHA-256:               78dbde307438010bb5d08cc95157b5013d6242369173914836392d806b69d619
+  Size:                  39.6 KiB (40555 bytes)
+  SHA-256:               8b4de38d853b705afacf14220e42e7b241f2c32b49a3e1001a43d8fd9195bc98
 
 --- CONTENT ---
 # MyRestaurant
@@ -2620,7 +2620,7 @@ second script that exits and leaves the instance running:
 ```bash
 scripts/dev_instance.sh            # builds, opens the tunnel, prints the URL, and exits
 scripts/dev_instance.sh url        # that URL again, on stdout
-scripts/dev_instance.sh status     # what is running, with exit codes if it is not
+scripts/dev_instance.sh status     # what is running, and whether it answers; exits 1 if it does not
 scripts/dev_instance.sh logs       # the application's log (postgres and tunnel are arguments)
 scripts/dev_instance.sh diagnose   # both logs at once, with a key for reading them
 scripts/dev_instance.sh down       # the only thing that closes the tunnel; keeps the volumes
@@ -2642,6 +2642,15 @@ kept. A container whose image changed is replaced, and only that one, because De
 podman-compose recreates nothing for a new image under an old tag. `schedule` installs a systemd user
 timer that runs `up` after every boot and nightly, which also brings the site back after a reboot,
 when Podman restarts nothing by itself. It never runs `git pull`.
+
+What a timer run starts outlives the run (**F-134**). Under rootless Podman a container's `conmon`
+and port forwarder stay in the cgroup of whatever started them, and a oneshot unit kills everything
+left in its cgroup when it finishes — so the first timer run that had to start a container would
+have left it `Up` with nothing answering on its port, which is how My Blazor Playground went down on
+the same host. Every container start now runs in a systemd user scope of its own and the unit says
+`KillMode=process`; run `schedule` again once to install that unit. `up` also replaces a web
+container that runs without answering and a tunnel Cloudflare no longer has, and `status` exits 1
+when the instance is not serving.
 
 Every compose command it runs is under a deadline, and that is not belt-and-braces — the first
 version of this script hung forever on its first real run (**F-53**). Not in the script: inside
@@ -2998,29 +3007,26 @@ This document describes how a report gets handled, not what anyone is entitled t
 
 --- METADATA ---
   Relative path:         _CHANGES.md
-  Size:                  2.7 KiB (2767 bytes)
-  SHA-256:               bc8c775988483a6f6b3e2cb8a70552165d86af931cca52076f9cf9c4e5ffb2f3
+  Size:                  2.5 KiB (2600 bytes)
+  SHA-256:               96c8fb056345dc587188afaca5f4900e4bb8b19e171220b3455619397272ad64
 
 --- CONTENT ---
-# Slice 77 — the images nobody asked about, and the SDK that stopped being a candidate
+# Slice 78 — the timer that would have killed what it started
 
-Extract at the repository root. Spec goes to **v1.62**, requirements to **revision 8**. Findings floor moves to **F-133**.
+Extract at the repository root. Spec goes to **v1.63**. Requirements stay at **revision 8**. Findings floor moves to **F-134**.
 
 ## Files in this archive
 
-This archive is the delta against commit `13727a1` (your tree as of the last dump, which matches the Slice 76 delivery).
+This archive is the delta against commit `eb8b310` (your tree as of the last dump, which matches the Slice 77 delivery).
 
 | Path | State |
 |---|---|
-| `scripts/dev_instance.sh` | changed — `up` pulls newer images and replaces only changed containers; `--no-pull`; `schedule` and `unschedule`; a lock for `up`, `down` and `reset`; comments removed, help is a here-document |
-| `global.json` | changed — floor `11.0.100`, no prereleases |
-| `.github/workflows/ci.yml` | changed — comments removed; parsed structure identical |
-| `README.md` | changed — prerequisites and the dev instance section |
-| `docs/OPERATIONS.md` | changed — §10a: image updates, the timer, a second project on the host, a corrected reboot claim |
-| `docs/TECHNICAL_SPECIFICATION.md` | changed — v1.62, §14.3a, F-133 register row |
-| `docs/REQUIREMENTS.md` | changed — revision 8, §2 runtime row |
-| `docs/DOCUMENTATION_REVIEW.md` | changed — F-133 |
-| `docs/BUILD_PROGRESS.md` | changed — Slice 77 |
+| `scripts/dev_instance.sh` | changed — every container start under Podman runs in a systemd user scope; the timer's service says `KillMode=process`; `up` replaces a running web container that does not answer, a web container made for another URL, and a dead tunnel; `status` probes locally and through the tunnel and exits 1 when not serving; stale-unit and failed-run warnings |
+| `README.md` | changed — the dev instance section |
+| `docs/OPERATIONS.md` | changed — §10a: what a timer run starts, the repairs, `status`'s exit code, the dead-tunnel rule |
+| `docs/TECHNICAL_SPECIFICATION.md` | changed — v1.63, §14.3a, F-134 register row |
+| `docs/DOCUMENTATION_REVIEW.md` | changed — F-134 and one residual |
+| `docs/BUILD_PROGRESS.md` | changed — Slice 78 |
 | `_CHANGES.md` | changed (this file) |
 
 **Files to DELETE: none. Files to ADD: none.**
@@ -3032,21 +3038,18 @@ This archive is the delta against commit `13727a1` (your tree as of the last dum
 ## On virginia
 
 ```bash
-cd ~/src/myrestaurant && git pull
-[ -f .env ] || cp .env.example .env
-scripts/dev_instance.sh
-scripts/dev_instance.sh schedule
-sudo loginctl enable-linger "$USER"
+cd ~/src/dotnet/myrestaurant && git pull
+bash scripts/dev_instance.sh schedule
+bash scripts/dev_instance.sh status
 ```
 
-The first `up` after this change pulls whatever has moved under the four tags since the host last pulled them, so it may rebuild and replace containers once. The timer runs four minutes after boot and at 05:15, apart from My Blazor Playground's two minutes and 04:30.
+`schedule` rewrites the installed service with `KillMode=process` and clears any failed state. Nothing needs restarting: the running containers were started from your SSH session, not by the timer, so they are not in danger. The tunnel keeps its URL until something listed in OPERATIONS §10a replaces it; the next tunnel this script opens also publishes cloudflared's metrics on `127.0.0.1:20291`.
 
 ## Veto points
 
-1. **The tunnel is replaced when cloudflared has a newer image**, which changes the URL and orphans passkeys registered on the old one. To keep the URL instead, delete the `tunnel_is_outdated` block before the `--new-url` check in `up`.
-2. **Nightly at 05:15.** `DEV_INSTANCE_SCHEDULE_CALENDAR` and `DEV_INSTANCE_SCHEDULE_BOOT_DELAY` change it when you run `schedule`.
-3. **No automatic prune.** Superseded images stay on disk until you run `podman image prune`.
-4. **`ci.yml` without comments.** Reverting is restoring the file from `13727a1`; the reason for `dotnet-version: "11.0.x"` is now in nothing but git history.
+1. **A dead tunnel is replaced, which changes the URL.** To keep a dead URL instead, delete the `tunnel_gone_reason` block after the `tunnel_is_outdated` block in `up`.
+2. **A stuck web container is replaced with postgres.** `DEV_INSTANCE_STUCK_WAIT` (60) is how long `up` waits for it to answer first. To replace web alone, drop `postgres` from that `replace_services` call.
+3. **`status` exits 1 when not serving.** Revert by making its last branch `exit 0`.
 
 ## Not verified
 
@@ -3230,8 +3233,8 @@ volumes:
 
 --- METADATA ---
   Relative path:         docs/BUILD_PROGRESS.md
-  Size:                  69.6 KiB (71294 bytes)
-  SHA-256:               b5f0aa7da10e4a3d6df48791216b3e4fc298741d54421237f1530846dc10c67b
+  Size:                  74.9 KiB (76651 bytes)
+  SHA-256:               4fc7150c05c4979633cc044b6ddd1c4288a0e6b774cebff708892f9a40066250
 
 --- CONTENT ---
 # Build progress
@@ -3540,19 +3543,39 @@ volumes:
 
 **Still open.** Stage 2 of `docs/MENU_AND_HANDHELD_PLAN.md` was not started.
 
+## Slice 78 — the timer that would have killed what it started
+
+| Slice | What landed | Findings closed |
+|---|---|---|
+| 78 | Under Podman, `scripts/dev_instance.sh` starts every container in a systemd user scope of its own, and the timer's service says `KillMode=process`; `up` replaces a web container that runs without answering, a web container made for another URL and a dead tunnel; `status` probes locally and through the tunnel and exits 1 when the instance is not serving | F-134 |
+
+**Where it came from.** My Blazor Playground, on the same host, went down on 2026-12-20 at its 04:30 timer run. Its journal named the cause: the oneshot service's main process exited, systemd sent `SIGTERM` to what was left in the service's cgroup and `SIGKILL` ninety seconds later, and what was left was `conmon` and `rootlessport` for the web container that run had restarted. The container stayed `Up` with nothing answering on its port. This project's `dev_instance.sh` and its F-133 timer have the same shape. Its 05:15 runs had survived only because every one of them found its containers already running and started nothing; the first reboot, or the first night one of its four tags moved, would have started a container from inside the service.
+
+**What is in this slice.** One script. When the engine is Podman and a user manager answers `systemctl --user show-environment`, every container start goes through `systemd-run --user --scope --quiet --collect`: compose's `up -d`, each `podman start`, and the tunnel's `podman run`. The service `schedule` writes gains `KillMode=process`, and `schedule` clears a failed state left by an earlier run. Three repairs run before compose: a web container that is running and does not answer the host-side readiness probe within `DEV_INSTANCE_STUCK_WAIT` is replaced with postgres; a web container whose `RESTAURANT_PUBLIC_ORIGIN` differs from the tunnel's URL is replaced, so a new tunnel never depends on compose noticing; and a running tunnel is replaced when it has no URL, when cloudflared's metrics address reports no connection, or when the edge answers 530 three times. New tunnels publish metrics on `127.0.0.1:20291`, one port from the playground's. `status` gains a *serving* section and an exit code, and both `status` and `up` warn when the installed service differs from the one the script writes.
+
+**What was looked at and left alone.** The playground's compose-file hash and its direct `podman start` in place of `up -d`: podman-compose 1.3.0 prints *name already in use* for a container that exists and then starts it, which is noise, and replacing it would mean a second copy of compose's own change detection. `scripts/restore.sh` starts the web container too, but it runs in an operator's session and never from the timer. The Containerfile's `HEALTHCHECK` warning that the playground fixed with `BUILDAH_FORMAT=docker` does not arise here, because this project's health checks are declared in `compose.yaml`.
+
+**Test count arithmetic.** 1332 + 0 = **1332**. No `[Fact]` or `[Theory]` was added, removed or moved. §16.4's counted-class census stays at 49 over a floor of 37. End-to-end scenarios stay at 21. `DevInstanceLoopbackContractTests` reads the `TUNNEL_TARGET` default and `ContainerImageReferenceContractTests` the `*_IMAGE` assignments; both lines are unchanged and no assignment of either shape was added.
+
+**Sensitivity — reasoned and, for the script, executed against stubs (F-124).** The script was run against stub `podman`, `podman-compose`, `systemd-run`, `systemctl`, `loginctl` and `curl` that record whether each start arrived through a scope. A first `up` created the tunnel and both services, each through a scope, the tunnel with its metrics address; a re-run with nothing changed replaced nothing and reused the URL; after a simulated reboot the tunnel was new, web was replaced for the old URL and postgres was started through a scope; a running web container that stopped answering was replaced with postgres and the tunnel kept, the edge answering 502; a tunnel answered 530 for, and one whose metrics said 503, were replaced and web with them; a newer postgres and a newer cloudflared together replaced the tunnel, postgres and web; an unreachable registry warned and finished; with no user manager the starts arrived without a scope and `up` said so. `status` exited 0 when both probes answered and 1 for a stuck web container and for a 530, and reported a failed timer run and an older installed unit; `schedule` wrote `KillMode=process` and cleared the failed state. `bash -n` and `shellcheck --severity=style` report nothing.
+
+**What was NOT verified.** Nothing ran on a real engine or under a real systemd. That `systemd-run --user --scope` takes `conmon` and `rootlessport` out of the service's cgroup is the documented behaviour of a scope and the reason it exists; it has not been observed on virginia. The playground carries the same change, so its next timer run that starts a container is the first observation, and `systemctl --user status myblazorplayground-instance.service` shows it. cloudflared's `/ready` answering 503 without a connection, and Cloudflare serving its *Error 1033* page with status 530, are taken from their documentation. Nothing .NET was compiled.
+
+**Still open.** Stage 2 of `docs/MENU_AND_HANDHELD_PLAN.md` was not started.
+
 ################################################################################
 # FILE: docs/DOCUMENTATION_REVIEW.md
 ################################################################################
 
 --- METADATA ---
   Relative path:         docs/DOCUMENTATION_REVIEW.md
-  Size:                  60.5 KiB (61954 bytes)
-  SHA-256:               04e01f2b6a8cf407bdd1850493a69de21970348b9e25aed0f47baad46597fc1e
+  Size:                  63.6 KiB (65154 bytes)
+  SHA-256:               fd3b6912318f8b8d0296f867815a3075f2989e88731c77fc478b9ba77a0db298
 
 --- CONTENT ---
 # Documentation Review — Findings and Resolutions
 
-**All findings F-01 through F-133 are resolved.** This is the numbered ledger: one row per finding,
+**All findings F-01 through F-134 are resolved.** This is the numbered ledger: one row per finding,
 stating what was wrong, what was ruled, and where the ruling lives. It is a register rather than an
 essay — the reasoning that produced each ruling is in the commit that closed it and in the archived
 long form, and the specification carries the mechanism.
@@ -3743,6 +3766,7 @@ mechanical holds it there; Appendix A of the specification maps every ruling to 
 | **F-131** | **The platform moved a major version and the tree still described, and carried, the one before.** .NET 11 shipped on 2026-11-10, and every pin, image tag and sentence in the tree still said 10. | The target framework, both image tags and CI's SDK move to 11; `global.json` states a **floor** — the last release candidate with `rollForward: latestMinor` — rather than a pin, because the development workstation's distribution had packaged only that candidate and a pin to the stable SDK would have made the tree unbuildable on the machine it is written on, while a pin to the candidate would have made CI build with one. What the new platform made redundant is **deleted rather than kept beside its replacement** (F-41): `OpenTelemetry.Instrumentation.AspNetCore`, since ASP.NET Core 11 writes the HTTP server semantic-convention attributes onto its own activity; and the runtime fallback arms over `OrderOperation`, since a closed hierarchy lets the compiler refuse a switch that misses a kind — the failure those arms could only report on the first live order to carry one. **Deliberately not moved:** PostgreSQL's major version, which is the operator's data rather than a dependency of this tree; and every NuGet and Actions pin, each of which was already the newest stable release on the day of the slice. No schema, migration, route, cookie or stored format changed. | R§2 (rev 7) · S§1, §12 · O§12 · `global.json` |
 | **F-132** | **A design was shipped on an argument about connection counts, and the first run counted differently.** Slice 75 replaced one PostgreSQL container per data-access test class with one for the assembly and a database per class, raised `max_connections` to 300, and recorded the risk as a veto point rather than as an unknown. On the first real run 132 facts in fifteen classes failed with `53300: too many clients already`. The arithmetic had counted the connections a test holds while it runs; it had not counted the pools that outlive it — the migration runner opens through a connection string, so each class leaves a pool behind for its own database and all of them leave one for the maintenance database — and whether the raised limit reached the server at all was never observed. The same run produced `CS0618` under the strict build: .NET 11 obsoletes `EditContext.Validate()`, and nothing that could not compile could have said so. | The shared server is **withdrawn rather than tuned** (F-41): a larger limit or a pooling switch would be a second guess at the same sum. Each class fixture starts its own server again, which is the arrangement that had run green for the life of the suite; what Slice 75 was actually for — the host-side probe, the deadline, the failure that is not a skip, the single builder — stays, and a first timeout now fails every later start at once so that a dead engine costs one deadline rather than one per class. §16.2 states the rule. `SignIn.razor` awaits `ValidateAsync()`. | S§16.2 · `tests/Shared/` · `SignIn.razor` |
 | **F-133** | **A long-lived instance never received an image update, and a reboot did not change that.** Every image `scripts/dev_instance.sh` runs is named by a tag that is rebuilt in place — `sdk:11.0` and `aspnet:11.0` for .NET servicing and base-OS security fixes, `postgres:17-alpine` for minor releases, `cloudflared:latest` for every release — and Podman and Docker pull a tag only when it is missing. The build reused its cached base layers, `up -d` reused the cached postgres, and the tunnel reused the cached cloudflared, indefinitely. Pulling alone would not have been enough: podman-compose 1.3.0 recreates containers only when the rendered compose file changes, and recreating one service through it takes its dependencies down too. OPERATIONS §10a also said a reboot kept the tunnel hostname; the tunnel has no restart policy and a restarted quick tunnel is assigned a new one, so it never did. Found by reading the script against a sister project's review, not by a failure. | `up` pulls every floating tag first — a manifest request and no download when nothing changed, a warning when a registry is unreachable — and replaces through the engine, volumes kept, only the containers whose image differs from their tag's; the tunnel is replaced for a newer cloudflared, which changes the URL. `schedule` installs a systemd user timer that runs `up` after boot and nightly and never pulls code; `up`, `down` and `reset` hold a lock outside the checkout. **Not adopted:** a staleness stamp (an unchanged pull costs less than tracking when the last one ran), digest pins (every upstream rebuild would become a pull request to merge and deploy by hand), Dependabot on `compose.yaml` (it would propose PostgreSQL majors, which are a dump and restore), `apt-get upgrade` in the runtime stage (the layer re-runs only when the base changes, and a changed base already carries the fixes), and an automatic `image prune` (it acts on every project on the host). `global.json`'s floor becomes `11.0.100` with no prereleases. | S§14.3a · O§10a · R§2 · `scripts/dev_instance.sh` · `global.json` |
+| **F-134** | **The timer that keeps the instance current would have killed it the first time it had to start something.** F-133's `schedule` runs `up` from a oneshot systemd user service, and every container `up` starts under rootless Podman leaves its `conmon` and `rootlessport` in the cgroup of the command that started it — here, the service's. When the service's main process exits, systemd's default `KillMode=control-group` sends every process left in that cgroup `SIGTERM` and, ninety seconds later, `SIGKILL`. The application inside the container survives in its own scope; the port forwarder does not, so the engine reports the container up while `127.0.0.1:8080` answers nothing and the tunnel has nothing to send traffic to. Observed on the same host the night before, in My Blazor Playground, whose script has the same shape: `State 'stop-sigterm' timed out. Killing.`, then `rootlessport` and `conmon` by name, and a site that stayed down until somebody ran `down` and `up` by hand. This project had escaped it only because no nightly run had yet needed to start a container: the first reboot, or the first night any of its four tags moved, would have. Found by reading the script against the sister project's failure, not by a failure here. | Under Podman, every command that starts a container runs through `systemd-run --user --scope`, so the helpers live in a transient scope of their own, and the service `schedule` writes says `KillMode=process` as the second safeguard; `up` warns when no user manager answers and the scope cannot be had. `up` also repairs what such a run left behind, since an instance that already met it is still in that state: a web container that is running and does not answer on the host for `DEV_INSTANCE_STUCK_WAIT` seconds is replaced with postgres, volumes kept; a web container whose `RESTAURANT_PUBLIC_ORIGIN` is not the tunnel's URL is replaced rather than left to compose; and a tunnel is replaced when cloudflared's metrics address (`127.0.0.1:20291`, the playground has `20290`) reports no connection to Cloudflare or the edge answers 530. A 502 keeps the tunnel: the edge reached cloudflared and cloudflared did not reach the application, which is the application's fault. `status` probes the instance locally and through the tunnel, reports a failed timer run and an installed unit that is not the one the script writes, and exits 1 when the instance is not serving. **Not adopted:** the playground's compose-file hash and its direct `start` in place of `up -d` (they silence podman-compose 1.3.0's harmless *name already in use* lines at the cost of a second copy of compose's own change detection), and wrapping `scripts/restore.sh` (it runs in an operator's session, never from the timer). | S§14.3a · O§10a · `scripts/dev_instance.sh` |
 
 ---
 
@@ -3765,6 +3789,7 @@ These are stated rather than closed, because each is a limit of what text can de
 | A stale promise about work that has landed is held by nothing | F-122 | Catching one mechanically means reading prose for a tense, which F-116 and F-119 forbid — and a lint on future-tense sentences would fire on every legitimate one in §19's build order. What replaces the gate is the §18 habit: the promise is deleted by the slice that discharges it, in the same slice, under the atomic-documentation rule. |
 | LAN ordering depends on WAN health | F-06 | One origin, hairpinned through Cloudflare. Accepted risk, recorded in S§17. |
 | Counter carries no grant-time credential mandate | F-05 | Accepted as literally written. Recorded in S§3.7 and S§17. |
+| That a scope outlives the timer run that created it has not been observed on this project's host | F-134 | Observing it needs a real systemd user manager running a timer run that starts a container, which no gate in a tree can do. The first nightly run after a reboot or an image update is that observation, and `status` reports its result: the site answering, and the timer run not failed. |
 | Which engine call stopped answering on the upgraded host was never observed | F-130 | Deciding it needs that host, that engine version and a wire trace, and none of the three is in a tree. The repair does not depend on the answer: readiness no longer uses the exec endpoint, and any other call that stalls now meets the deadline and is reported with the container's state. The first run with the host-side probe started every container on Podman 6, which is consistent with the exec endpoint and proves nothing about it. If the deadline message ever appears, what it prints is the observation this row lacks. |
 | The other harness waits still end on a page `load` event | F-132 | `DisplayJourneys.PairAsync` timed out waiting for `load` after its URL had arrived, once in four runs on .NET 11, and now waits for the URL to commit and the surface to attach. `AccountJourneys` and `HiddenRecordJourneys` wait the same way and have never failed. Changing them on the strength of one flake elsewhere would be a guess about a cause nobody observed; if one of them times out the same way, the same two-line repair applies to it. |
 
@@ -3886,8 +3911,8 @@ These are the parts of the plan worth keeping after the stage landed. Each is em
 
 --- METADATA ---
   Relative path:         docs/OPERATIONS.md
-  Size:                  60.7 KiB (62193 bytes)
-  SHA-256:               0dc9b6d8f43fa84b412caa97f05f08b355dd2db42a995992ed3601043c219a33
+  Size:                  63.2 KiB (64701 bytes)
+  SHA-256:               63306d519ebaced480d3e9cd0cd615f01f56e9ad17ce6944496ddcf964909f5d
 
 --- CONTENT ---
 # myrestaurant — Operations
@@ -4062,7 +4087,7 @@ It returns you to the prompt and the instance keeps serving. You can close the S
 |---|---|
 | `scripts/dev_instance.sh` | bring it up; **exits 0 only if the app answers**, 1 if it does not |
 | `scripts/dev_instance.sh url` | that URL again, on stdout and nothing else |
-| `scripts/dev_instance.sh status` | tunnel state, current URL, container states with exit codes |
+| `scripts/dev_instance.sh status` | tunnel state, current URL, container states with exit codes, whether the app answers locally and through the tunnel; **exits 1 when it is not serving** |
 | `scripts/dev_instance.sh logs` | the **application's** log; add `-f` to stream it, `--tail N` to bound it |
 | `scripts/dev_instance.sh logs postgres` | the database's; `logs tunnel` for cloudflared's |
 | `scripts/dev_instance.sh diagnose` | both logs at once, with a key for reading them |
@@ -4074,11 +4099,15 @@ It returns you to the prompt and the instance keeps serving. You can close the S
 | `scripts/dev_instance.sh schedule` | run `up` after every boot and nightly, from a systemd user timer |
 | `scripts/dev_instance.sh unschedule` | remove that timer; whatever is running keeps running |
 
-**Re-running it reuses the URL.** That is the point, not an optimisation: a tester who has registered a passkey has registered it against that hostname, and a new random subdomain throws it away. Restart the app, or `git pull` and rebuild, and the hostname holds as long as the tunnel container runs. Three things end it besides `down` and `--new-url`: **a reboot**, because the tunnel container has no restart policy and a restarted quick tunnel is assigned a new hostname anyway; **a newer `cloudflared` image**, because the internet-facing process is the last one that should stay unpatched to keep a URL; and a tunnel that stopped for any other reason. This page said a reboot kept the hostname until **F-133**; it never did.
+**Re-running it reuses the URL.** That is the point, not an optimisation: a tester who has registered a passkey has registered it against that hostname, and a new random subdomain throws it away. Restart the app, or `git pull` and rebuild, and the hostname holds as long as the tunnel container runs. Four things end it besides `down` and `--new-url`: **a reboot**, because the tunnel container has no restart policy and a restarted quick tunnel is assigned a new hostname anyway; **a newer `cloudflared` image**, because the internet-facing process is the last one that should stay unpatched to keep a URL; **a dead tunnel** — cloudflared reporting no connection to Cloudflare on `127.0.0.1:20291/ready`, or the edge answering 530, the status behind Cloudflare's *Error 1033* page — because a hostname nothing answers is not worth keeping (F-134); and a tunnel that stopped for any other reason. A **502** keeps the tunnel: it means the edge reached cloudflared and cloudflared could not reach the application, so the application is what needs fixing. This page said a reboot kept the hostname until **F-133**; it never did.
 
 **It keeps the images current, and checking costs almost nothing (F-133).** Every image here is named by a tag that is rebuilt in place — `sdk:11.0` and `aspnet:11.0` for every .NET servicing release and every security update to their base OS, `postgres:17-alpine` for each minor release, `cloudflared:latest` for each release — and both engines pull a tag only when it is missing, so before F-133 a host kept the first copy it ever pulled for as long as it existed. `up` now pulls each one first. When nothing changed that is a manifest request per image and no download, and the build cache is untouched; when something did, only the changed layers come down, the new base image invalidates the `Containerfile` layers built on it (the runtime's `apt-get` included, so its packages are the patched ones), and the container that runs the changed image is stopped and replaced, **its named volumes kept**. Only that container: podman-compose 1.3.0 recreates containers when the rendered compose file changes, never for a new image under the same tag, and recreating one service through it takes the services it depends on down with it, so the replacement is done with the engine directly. A registry it cannot reach is a warning, and the copy on the host stays in use. `--no-pull` skips the question.
 
 **`schedule` makes it hands-off.** It writes `myrestaurant-dev-instance.service` and `.timer` under `~/.config/systemd/user/` and enables the timer, which runs `up` four minutes after boot — rootless Podman restarts no container after a reboot unless its `podman-restart` user service is enabled, so without the timer the site stays down until somebody runs `up` — and nightly at 05:15. It deploys the checkout as it stands and **never runs `git pull`**: code reaches the host only when a person pulls it. It pins the engine `up` found when you ran `schedule`; it does not see variables exported in your shell, so anything the stack needs belongs in `.env`. It needs lingering to run while you are logged out, and `schedule` says so if it is off. Each run is in `journalctl --user -u myrestaurant-dev-instance`; `systemctl --user start myrestaurant-dev-instance` runs one now. `up`, `down` and `reset` hold a lock in `~/.local/state/myrestaurant/`, outside the checkout so that a `git pull` replacing the script cannot split it, so a timer run and yours never overlap. `down` and `reset` warn while the timer exists, because it would start the site again.
+
+**What a timer run starts outlives the timer run (F-134).** Under rootless Podman a container's `conmon` and its port forwarder, `rootlessport`, are children of whatever command started the container, and they stay in that command's cgroup. The timer's service is a oneshot unit, and when its main process exits systemd kills everything still in its cgroup — `SIGTERM`, then `SIGKILL` ninety seconds later. Before F-134 that meant the first timer run that had to *start* a container (after a reboot, or on the first night an image changed) ended by killing that container's port forwarder: `podman ps` still said `Up`, nothing answered on `127.0.0.1:8080`, and the tunnel had nothing to forward to. The journal says so in as many words — `State 'stop-sigterm' timed out. Killing.`, then `rootlessport` and `conmon` by name — and My Blazor Playground, on the same host, went down exactly that way. Now every command in `dev_instance.sh` that starts a container runs through `systemd-run --user --scope`, so those processes live in a transient scope of their own, and the service `schedule` writes says `KillMode=process` as a second safeguard. **Run `schedule` again after pulling this change**: it rewrites the installed unit, and `up` and `status` both warn while the installed one is older than the script.
+
+`up` also repairs an instance that already met it, because the next run is the first chance to: a web container that is running and does not answer on the host for `DEV_INSTANCE_STUCK_WAIT` (60) seconds is replaced together with postgres, named volumes kept, and a web container created for another public URL — after a reboot or a new tunnel — is replaced rather than left for compose to notice. `status` says whether the application answers locally and through the tunnel, reports a failed timer run, and exits 1 when the instance is not serving; `up --no-build --no-pull` is the repair it points at.
 
 **Beside another project on the same host.** The ports (`127.0.0.1:8080`, `127.0.0.1:5432`), the compose project (the checkout's directory name), the tunnel container (`myrestaurant_quicktunnel`), the volumes, the lock and the unit are all this project's own, so a second stack on other ports — My Blazor Playground uses 8090 and 5433 and a 04:30 timer — runs beside it. The boot delay and the nightly time are set apart from that one so the two image builds do not compete; `DEV_INSTANCE_SCHEDULE_BOOT_DELAY` and `DEV_INSTANCE_SCHEDULE_CALENDAR` move them when you run `schedule`.
 
@@ -4129,7 +4158,7 @@ scripts/dev_instance.sh reset       # asks first; --yes to skip the prompt
 
 **If it appears to hang, it is not hanging any more — but read this anyway, because the first version did (F-53).** Every compose command this script runs has a deadline (`DEV_INSTANCE_COMPOSE_WAIT`, 240s; the image build gets `DEV_INSTANCE_BUILD_WAIT`, 5400s, since a cold build legitimately takes twenty minutes). When one trips you get a paragraph naming F-53, then a report of what the containers are actually doing, then readiness verified independently of compose — so the terminal comes back either way. The failure it guards against is worth recognising, because nothing in the output points at it: podman-compose 1.3.0 (Debian trixie's version) runs `podman run -d` for every container and *then* waits on each `depends_on` condition in an unbounded loop that prints nothing, so `up -d` prints the container ids and stops, forever, with the stack already up and serving. If you ever see that from `podman-compose` directly, `Ctrl+C` is safe: the containers belong to the engine, not to the shell, and `scripts/dev_instance.sh status` will show them.
 
-**`status` answers from the engine before it asks compose**, for the same reason — the lines that matter arrive even on a host where compose itself is wedged. A container that is not running is reported with its **exit code** and its restart count rather than with a health status, and `status` then points at `logs` and `diagnose`: `(stopped, health: starting)` is what the previous version printed for a container that had exited 1 six minutes earlier, which reads as one still on its way up (F-55). A `health: starting` on a *running* `postgres` that never advances is the specific symptom behind F-53: it means nothing is running the container's healthcheck, which under rootless Podman is a systemd timer in your user session.
+**`status` answers from the engine before it asks compose**, for the same reason — the lines that matter arrive even on a host where compose itself is wedged. It exits 1 when the application does not answer on this host or through the tunnel (F-134). A container that is not running is reported with its **exit code** and its restart count rather than with a health status, and `status` then points at `logs` and `diagnose`: `(stopped, health: starting)` is what the previous version printed for a container that had exited 1 six minutes earlier, which reads as one still on its way up (F-55). A `health: starting` on a *running* `postgres` that never advances is the specific symptom behind F-53: it means nothing is running the container's healthcheck, which under rootless Podman is a systemd timer in your user session.
 
 **One address, and it is a literal (F-56).** `compose.yaml` publishes the web port on `127.0.0.1` and nowhere else, so `TUNNEL_TARGET` defaults to `http://127.0.0.1:8080` in both tunnel helpers rather than naming `localhost`. If you override it, use a literal for the same reason: a name that resolves to `::1` first works only if every client falling back — curl and GNU wget do, BusyBox wget does not — and cloudflared will report `dial tcp [::1]:8080: connect: connection refused`, which sends you looking for an IPv6 problem that is not there.
 
@@ -4614,13 +4643,13 @@ License: **AGPL-3.0-only** (`LICENSE`). Governance: single-owner project, no out
 
 --- METADATA ---
   Relative path:         docs/TECHNICAL_SPECIFICATION.md
-  Size:                  209.9 KiB (214945 bytes)
-  SHA-256:               54664c76ae5487bc8ae34ed3eddc096791b7094efded862a9bac33151b67e580
+  Size:                  212.4 KiB (217516 bytes)
+  SHA-256:               79b13376365ecf7155389f456dd0dddbbbb83b57a439317bdb9a65d58073b692
 
 --- CONTENT ---
 # myrestaurant — Technical Specification
 
-**Version 1.62 — 2026-12-19 — Status: accepted, implementation-ready.** (Changelog at the bottom; v1.0 was 2026-07-17.)
+**Version 1.63 — 2026-12-21 — Status: accepted, implementation-ready.** (Changelog at the bottom; v1.0 was 2026-07-17.)
 
 This document is the normative implementation contract for the system described in `docs/REQUIREMENTS.md`. It is written so that a person or an LLM who has never seen the project can implement it without asking questions. The words **must**, **must not**, **should**, and **may** are used in their RFC 2119 sense. Where this specification and an ADR describe the same decision, they agree by construction; the ADRs in `docs/adr/` carry the rationale, this document carries the mechanism. Appendix A maps every ruling to its embodiment.
 
@@ -5735,7 +5764,7 @@ Two consequences worth stating. A variable whose default is more than a formatti
 
 **14.3 Quick tunnels** — for demos. `scripts/quick_tunnel.sh` brings the stack up, opens a quick tunnel, discovers the assigned `*.trycloudflare.com` URL, exports it as `RESTAURANT_PUBLIC_ORIGIN`, recreates `web`, waits for `/healthz/ready`, and holds the tunnel in the foreground. Because the RP ID is derived per request (§3.3, ADR-0005) and `https://*.trycloudflare.com` is trusted by default, **passkeys work within a run** — including a passkey-only account. Every run gets a fresh random subdomain, so passkeys and bookmarks do **not** carry across runs. A quick tunnel must never carry the *bootstrap* of a real instance (§3.6).
 
-**14.3a Detached demo instances** — `scripts/dev_instance.sh` serves the case §14.3 cannot: a host that is not the developer's workstation, reached over SSH, running a build testers will use for days, with **no .NET SDK**. Three properties distinguish it and each is a requirement: it **exits** rather than holding a terminal; it **proves the instance answers** before printing the URL rather than printing two container ids (F-53); and it **diagnoses** — `diagnose` prints both logs and says how to read them, because the failure an operator actually hits is a 502 from the edge with a healthy-looking stack behind it. It also **keeps what it runs current** (F-133): every image is named by a tag rebuilt in place, and an engine pulls only a missing tag, so `up` must ask the registry for each of the Containerfile's base images, postgres and cloudflared before it builds, must treat an unreachable registry as a warning, and must replace exactly the containers whose image changed — through the engine, because podman-compose 1.3.0 neither recreates for a new image under an old tag nor recreates one service without its dependencies. The tunnel is replaced when cloudflared changed, which changes the URL, and otherwise kept. `schedule` installs a systemd user timer that runs `up` after boot and nightly; it never runs `git pull`. `up`, `down` and `reset` serialise on a lock outside the checkout.
+**14.3a Detached demo instances** — `scripts/dev_instance.sh` serves the case §14.3 cannot: a host that is not the developer's workstation, reached over SSH, running a build testers will use for days, with **no .NET SDK**. Three properties distinguish it and each is a requirement: it **exits** rather than holding a terminal; it **proves the instance answers** before printing the URL rather than printing two container ids (F-53); and it **diagnoses** — `diagnose` prints both logs and says how to read them, because the failure an operator actually hits is a 502 from the edge with a healthy-looking stack behind it. It also **keeps what it runs current** (F-133): every image is named by a tag rebuilt in place, and an engine pulls only a missing tag, so `up` must ask the registry for each of the Containerfile's base images, postgres and cloudflared before it builds, must treat an unreachable registry as a warning, and must replace exactly the containers whose image changed — through the engine, because podman-compose 1.3.0 neither recreates for a new image under an old tag nor recreates one service without its dependencies. The tunnel is replaced when cloudflared changed, which changes the URL, and otherwise kept. `schedule` installs a systemd user timer that runs `up` after boot and nightly; it never runs `git pull`. `up`, `down` and `reset` serialise on a lock outside the checkout. Under Podman, every command that starts a container runs in a systemd user scope of its own, and the unit `schedule` writes says `KillMode=process` (**F-134**): a rootless container's `conmon` and `rootlessport` are children of the command that started it, and a oneshot unit's default stop kills every process left in its cgroup, so a timer run that started a container ended by cutting it off from its published port while the engine still reported it running. `up` replaces a web container that is running and does not answer on the host, together with postgres; a web container created for another public URL; and a tunnel that cloudflared reports unconnected on its metrics address or that Cloudflare answers 530 for. A 502 keeps the tunnel, because it means the edge reached cloudflared and cloudflared did not reach the application. `status` exits 1 when the instance is not serving.
 
 **14.4 `run.sh`** — dev entry: checks prerequisites, starts compose (postgres [+caddy]), exports dev defaults (translating `UPTRACE_DSN` → `OTEL_*` if set), `dotnet watch` the web app. Idempotent. `run.sh --containers-only` starts the stack without watch; `run.sh --smoke` boots once, checks health, and exits.
 
@@ -6102,6 +6131,7 @@ One row per ruling: what was decided, and where in this document or which ADR ca
 | F-130 | **Readiness is asked from the host, the start has a deadline, and there is one builder.** `tests/Shared/PostgreSqlTestServer.cs` replaces the module's exec-based probe with a connection over the published port and bounds the start at five minutes; a timeout is a failure carrying the container's state and log tail, never a skip | S§2, §16.2, §16.4 · `tests/Shared/` · `README.md` |
 | F-132 | **One server per test class, again.** The shared server Slice 75 introduced is withdrawn and the rule that replaces it is written into §16.2; the builder, the host-side probe and the deadline stay, and a first timeout now fails later starts immediately. `SignIn.razor` awaits `EditContext.ValidateAsync()`, the member .NET 11 obsoleted `Validate()` for | S§16.2 · `tests/MyRestaurant.DataAccess.Tests/PostgreSqlFixture.cs` |
 | F-133 | **A long-lived instance asks for newer images and replaces only what changed.** `scripts/dev_instance.sh up` pulls every floating tag it runs before building, replaces through the engine the containers whose image changed, and replaces the tunnel only for a newer cloudflared; `schedule` runs it after boot and nightly. No automatic image prune: it would reach every project on the host. `global.json`'s floor becomes `11.0.100` with no prereleases, superseding F-131's release-candidate floor | S§14.3a · R§2 (rev 8) · `scripts/dev_instance.sh`, `global.json` |
+| F-134 | **A container is started where nothing can end it.** Under Podman, `scripts/dev_instance.sh` starts every container — `up -d`, `start`, the tunnel's `run` — through `systemd-run --user --scope`, and the timer's service says `KillMode=process`, so the end of a timer run cannot take a container's `conmon` and `rootlessport` with it. `up` repairs what such a run used to leave: a running web container that does not answer on the host is replaced with postgres, a web container created for another URL is replaced, and a tunnel with no connection to Cloudflare or a 530 at the edge is replaced. `status` exits 1 when the instance is not serving, and it and `up` say when the installed unit is not the one the script writes | S§14.3a · O§10a · `scripts/dev_instance.sh` |
 | F-131 | **The platform is .NET 11, and what it made redundant is deleted rather than kept beside it.** `global.json` states a floor (the last release candidate, rolling forward) so a workstation and CI build the same tree on different SDKs; `OpenTelemetry.Instrumentation.AspNetCore` leaves because the framework emits that telemetry itself; `OrderOperation` is a closed hierarchy, so a switch that misses an operation kind is a build error and the runtime fallback arms are gone | R§2 (rev 7) · S§1, §12, §16.4 · `global.json`, `Directory.Build.props`, `Containerfile` |
 | F-126 | The fixtures keep the mechanism and change the call; the gate's ordering fact is **deleted rather than reworded**, because a per-builder value has no global assignment to be late (F-41), and the fact that remains is per-builder rather than per-file. §18 gains the rule the failure produced | §16.4, §18 · `Directory.Packages.props` |
 | F-21 – F-24 | Editorial: four experiences + display; abbreviation carve-out; generic paths; directives resolved | REQUIREMENTS rev 2 |
@@ -6110,6 +6140,7 @@ One row per ruling: what was decided, and where in this document or which ADR ca
 
 ## Changelog
 
+- **v1.63 — 2026-12-21.** **§14.3a** gains a fifth property: what a detached instance starts outlives the command that started it. A rootless container's `conmon` and `rootlessport` are children of whatever started it, and the timer F-133 added runs `up` as a oneshot unit whose default stop kills every process left in its cgroup, so a timer run that started a container ended by killing the process that forwards its published port; the engine kept reporting the container running and the site stopped answering. It had not happened on this project's host only because no timer run had yet needed to start a container. Every start now goes through a systemd user scope, the unit says `KillMode=process`, and `up` replaces a web container that runs without answering, a web container made for another URL, and a dead tunnel; `status` exits 1 when the instance is not serving (**F-134**).
 - **v1.62 — 2026-12-19.** **§14.3a** gains a fourth property: a detached instance keeps its images current. Every image it runs is a tag rebuilt in place, both engines pull only a missing tag, and podman-compose 1.3.0 recreates nothing for a new image under an old tag — so a security rebuild of the .NET base images, postgres or cloudflared never reached a host that already had a copy, and a reboot did not change that. `up` now asks first and replaces only the containers whose image changed, `schedule` runs it after boot and nightly, and a lock outside the checkout keeps a timer run and a manual one apart (**F-133**). `global.json`'s floor moves from the release candidate to `11.0.100` and stops admitting prereleases, because the stable SDK is now on every machine that builds the tree.
 - **v1.61 — 2026-11-16.** The first run of v1.60 on a real SDK, and what it falsified. The tree compiled on the .NET 11 release candidate, the closed hierarchy included; both container-backed suites started on Podman 6 and finished, so the host-side probe is what the hang needed; all twenty-one §16.3 scenarios passed. Two things were wrong. The server v1.60 shared across the data-access assembly refused connections — `53300: too many clients already` — in fifteen classes, because every class's migration runner and every test's data source holds a pool against it; the sharing is **withdrawn rather than tuned**, §16.2 now forbids it, and the sentence in v1.60 that announced it is deleted (**F-132**, F-114). And the strict build stopped on `CS0618`: .NET 11 obsoletes `EditContext.Validate()`, which `SignIn.razor` called.
 - **v1.60 — 2026-11-15.** The platform moves to .NET 11, and the suite stops being able to hang. **§1** and R§2 name .NET 11; `global.json` carries a floor rather than a pin so that a release-candidate SDK on a workstation and the stable SDK in CI and in the image build one tree (**F-131**). **§12** subscribes to ASP.NET Core's own activity source and meters and drops the instrumentation package the framework replaced. `OrderOperation` becomes a closed hierarchy and its fallback arms are deleted: an unhandled operation kind is now a compile error instead of an exception on the first order that carries one. **§16.2** gains the rule the hang produced: on a host whose container engine had been upgraded, every container-backed fixture waited without limit on a readiness probe run through the engine's exec endpoint, and both suites sat silent until cancelled — with the container logger silenced by **F-125**, nothing said why. Readiness is now a connection from the host, the start has a deadline, and a timeout is a failure rather than a skip (**F-130**). **§2** gains `tests/Shared/`. No schema, migration, route, cookie or stored format changed.
@@ -8649,8 +8680,8 @@ echo "────────────────────────�
 
 --- METADATA ---
   Relative path:         scripts/dev_instance.sh
-  Size:                  46.1 KiB (47231 bytes)
-  SHA-256:               f5be303b16070b53a92796a7444bdad07d05c61a57887818f9e22eb4d5dc6f48
+  Size:                  53.4 KiB (54633 bytes)
+  SHA-256:               ec78a90ca0d4190c6948f22b4817d54fc89c10fac11c87ea2289f3e889ec3262
 
 --- CONTENT ---
 #!/usr/bin/env bash
@@ -8669,7 +8700,7 @@ script exits and leaves them running.
   scripts/dev_instance.sh              bring it up, prove it answers, print the URL, EXIT
   scripts/dev_instance.sh up           the same thing, said out loud
   scripts/dev_instance.sh url          print the current public URL and nothing else
-  scripts/dev_instance.sh status       what is running, and where
+  scripts/dev_instance.sh status       what is running and whether it answers; exits 1 if it does not
   scripts/dev_instance.sh logs [what]  one container's log: web (default), postgres, or tunnel
   scripts/dev_instance.sh diagnose     why it is not serving: both logs, and how to read them
   scripts/dev_instance.sh down         stop the tunnel and the stack, KEEPING the named volumes
@@ -8683,10 +8714,15 @@ Flags:  --no-build  --no-cache  --no-pull  --new-url  --follow/-f  --tail N  --y
 'up' first asks the registries for newer builds of the images it runs under the same tags: the
 two .NET base images the Containerfile names, postgres, and cloudflared. An unchanged image costs
 a manifest request and no download. A container whose image changed is replaced, and only that
-one. --no-pull skips the question; an unreachable registry is a warning, not a failure.
+one. --no-pull skips the question; an unreachable registry is a warning, not a failure. A web
+container that is running and does not answer on this host is replaced with postgres.
+
+Under Podman every container this script starts is started in a systemd scope of its own, so
+the end of a timer run, or of an SSH session, cannot take its helper processes with it.
 
 A quick tunnel's hostname rotates whenever the tunnel container is replaced: on --new-url, when
-it is not running (after a reboot, always), and when cloudflared has a newer image. Passkeys
+it is not running (after a reboot, always), when cloudflared has a newer image, and when
+Cloudflare reports the tunnel gone or cloudflared reports no connection to Cloudflare. Passkeys
 registered on one URL do not carry to the next. Never bootstrap a real instance through one
 (§3.6, §14.3).
 USAGE
@@ -8771,7 +8807,9 @@ SETTLE_SECONDS="${DEV_INSTANCE_SETTLE_SECONDS:-20}"
 LOG_TAIL="${DEV_INSTANCE_LOG_TAIL:-40}"
 START_ATTEMPTS="${DEV_INSTANCE_START_ATTEMPTS:-3}"
 CRASH_LOOP_RESTARTS="${DEV_INSTANCE_CRASH_LOOP_RESTARTS:-3}"
+STUCK_WAIT="${DEV_INSTANCE_STUCK_WAIT:-60}"
 TUNNEL_CONTAINER="${DEV_INSTANCE_TUNNEL_CONTAINER:-myrestaurant_quicktunnel}"
+TUNNEL_METRICS="${DEV_INSTANCE_TUNNEL_METRICS:-127.0.0.1:20291}"
 CLOUDFLARED_IMAGE="${CLOUDFLARED_IMAGE:-docker.io/cloudflare/cloudflared:latest}"
 STATE_DIRECTORY="${DEV_INSTANCE_STATE_DIRECTORY:-${XDG_STATE_HOME:-${HOME}/.local/state}/myrestaurant}"
 STATE_FILE="${STATE_DIRECTORY}/dev-instance.env"
@@ -8839,18 +8877,34 @@ if command -v timeout >/dev/null 2>&1; then
     HAVE_TIMEOUT=1
 fi
 
+SCOPE=()
+if [[ "$ENGINE" == "podman" ]] && command -v systemd-run >/dev/null 2>&1 \
+    && systemctl --user show-environment >/dev/null 2>&1; then
+    SCOPE=(systemd-run --user --scope --quiet --collect --)
+fi
+
+detached() {
+    "${SCOPE[@]}" "$@"
+}
+
 compose_guarded() {
     local seconds="$1"
     shift
 
+    local prefix=()
+    if [[ "${1:-}" == "--detached" ]]; then
+        prefix=("${SCOPE[@]}")
+        shift
+    fi
+
     local status=0
     if (( HAVE_TIMEOUT )); then
-        timeout --kill-after=15s "${seconds}s" "${COMPOSE[@]}" "$@" || status=$?
+        timeout --kill-after=15s "${seconds}s" "${prefix[@]}" "${COMPOSE[@]}" "$@" || status=$?
         if (( status == 124 || status == 137 )); then
             return 124
         fi
     else
-        "${COMPOSE[@]}" "$@" || status=$?
+        "${prefix[@]}" "${COMPOSE[@]}" "$@" || status=$?
     fi
 
     return "$status"
@@ -8949,7 +9003,7 @@ start_if_stopped() {
     fi
 
     log "starting ${name} (it is ${state:-absent})…"
-    "$ENGINE" start "$name" >/dev/null 2>&1 || return 1
+    detached "$ENGINE" start "$name" >/dev/null 2>&1 || return 1
     [[ "$(container_state "$name")" == "running" ]]
 }
 
@@ -9087,6 +9141,39 @@ http_ok() {
     "$ENGINE" exec "$web" curl --fail --silent --output /dev/null --max-time 10 "$url" >/dev/null 2>&1
 }
 
+http_status() {
+    local url="$1" web code=""
+    case "$PROBE" in
+        curl)
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$url" 2>/dev/null || true)"
+            ;;
+        wget)
+            code="$({ wget --server-response --output-document=/dev/null --timeout=10 --tries=1 "$url" 2>&1 || true; } \
+                | awk '$1 ~ /^HTTP\// { code = $2 } END { print code }')"
+            ;;
+        *)
+            web="$(compose_container web)"
+            if [[ -n "$web" && "$(container_state "$web")" == "running" ]]; then
+                code="$("$ENGINE" exec "$web" curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$url" 2>/dev/null || true)"
+            fi
+            ;;
+    esac
+    [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
+    printf '%s\n' "$code"
+}
+
+web_is_stuck() {
+    local name deadline
+    name="$(compose_container web)"
+    [[ -n "$name" && "$(container_state "$name")" == "running" ]] || return 1
+    deadline=$(( $(date +%s) + STUCK_WAIT ))
+    while (( $(date +%s) < deadline )); do
+        http_ok "${TUNNEL_TARGET%/}/healthz/ready" && return 1
+        sleep 3
+    done
+    return 0
+}
+
 database_accepts_connections() {
     "$ENGINE" exec "$1" pg_isready --quiet >/dev/null 2>&1
 }
@@ -9110,7 +9197,7 @@ wait_for_database() {
             fi
             starts=$(( starts + 1 ))
             log "postgres is ${state:-absent} (exit code $(container_exit_code "$name")); starting it again (${starts}/${START_ATTEMPTS})."
-            "$ENGINE" start "$name" >/dev/null 2>&1 || true
+            detached "$ENGINE" start "$name" >/dev/null 2>&1 || true
             sleep 5
             continue
         fi
@@ -9150,7 +9237,7 @@ wait_for_application() {
             fi
             starts=$(( starts + 1 ))
             log "web is ${state:-absent} (exit code $(container_exit_code "$name")); starting it again (${starts}/${START_ATTEMPTS})."
-            "$ENGINE" start "$name" >/dev/null 2>&1 || true
+            detached "$ENGINE" start "$name" >/dev/null 2>&1 || true
             sleep 5
             continue
         fi
@@ -9254,19 +9341,74 @@ outdated_services() {
     done
 }
 
-replace_outdated_services() {
-    local service name
+replace_services() {
+    local reason="$1" service name
+    shift
     for service in "$@"; do
         name="$(compose_container "$service")"
         [[ -n "$name" ]] || continue
-        log "replacing ${name}: ${service} has a newer image under the same tag. Named volumes are kept."
+        log "replacing ${name}: ${reason}. Named volumes are kept."
         "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
         "$ENGINE" rm --force "$name" >/dev/null 2>&1 || true
+        if [[ -n "$(container_state "$name")" ]]; then
+            warn "${name} could not be removed; '${ENGINE} rm --force ${name}' will say why."
+        fi
     done
+}
+
+container_origin() {
+    "$ENGINE" inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null \
+        | sed -n 's/^RESTAURANT_PUBLIC_ORIGIN=//p' | head -n 1 || true
+}
+
+origin_is_stale() {
+    local name origin
+    name="$(compose_container web)"
+    [[ -n "$name" ]] || return 1
+    origin="$(container_origin "$name")"
+    [[ -n "$origin" && "$origin" != "$PUBLIC_URL" ]]
 }
 
 tunnel_is_outdated() {
     image_is_newer "$(container_image_id "$TUNNEL_CONTAINER")" "$(image_id "$CLOUDFLARED_IMAGE")"
+}
+
+tunnel_connected() {
+    [[ "$(http_status "http://${TUNNEL_METRICS}/ready")" != "503" ]]
+}
+
+public_status() {
+    local url="$1" code attempt
+    for attempt in 1 2 3; do
+        code="$(http_status "${url%/}/healthz/ready")"
+        [[ "$code" == "530" ]] || break
+        if (( attempt < 3 )); then
+            sleep 5
+        fi
+    done
+    printf '%s\n' "$code"
+}
+
+tunnel_gone_reason() {
+    local url code
+    url="$(tunnel_url)"
+    if [[ -z "$url" ]]; then
+        printf '%s\n' "it never announced a URL"
+        return 0
+    fi
+    if ! tunnel_connected; then
+        printf '%s\n' "cloudflared reports no connection to Cloudflare"
+        return 0
+    fi
+    code="$(public_status "$url")"
+    if [[ "$code" == "530" ]]; then
+        printf '%s\n' "Cloudflare answers 530 for ${url}, its page for a tunnel it no longer has"
+        return 0
+    fi
+    if [[ "$code" == "000" ]]; then
+        warn "could not reach ${url} from this host; the tunnel is kept."
+    fi
+    return 1
 }
 
 scheduled() {
@@ -9281,9 +9423,8 @@ warn_if_scheduled() {
     return 0
 }
 
-write_schedule() {
-    mkdir -p "$SCHEDULE_DIRECTORY"
-    cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service" <<UNIT
+service_unit() {
+    cat <<UNIT
 [Unit]
 Description=MyRestaurant dev instance: newer images, a rebuild, and the site kept up
 
@@ -9293,7 +9434,21 @@ WorkingDirectory=${PWD}
 Environment=CONTAINER_ENGINE=${ENGINE}
 ExecStart=/usr/bin/env bash "${SELF}" up
 TimeoutStartSec=2h
+KillMode=process
 UNIT
+}
+
+warn_if_unit_stale() {
+    scheduled || return 0
+    if [[ "$(cat "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service" 2>/dev/null || true)" != "$(service_unit)" ]]; then
+        warn "the installed ${SCHEDULE_UNIT}.service is not the one this script writes; '$SELF schedule' replaces it."
+    fi
+    return 0
+}
+
+write_schedule() {
+    mkdir -p "$SCHEDULE_DIRECTORY"
+    service_unit > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.service"
     cat > "${SCHEDULE_DIRECTORY}/${SCHEDULE_UNIT}.timer" <<UNIT
 [Unit]
 Description=Run ${SCHEDULE_UNIT}.service after boot and every night
@@ -9356,6 +9511,47 @@ case "$COMMAND" in
         done
 
         echo
+        echo "serving:"
+        serving=1
+        local_result=0
+        http_ok "${TUNNEL_TARGET%/}/healthz/ready" || local_result=$?
+        case "$local_result" in
+            0) echo "  local:    ${TUNNEL_TARGET%/}/healthz/ready answers" ;;
+            2) echo "  local:    not probed (no curl or wget here, and no running web container to borrow one from)" ;;
+            *)
+                serving=0
+                echo "  local:    ${TUNNEL_TARGET%/}/healthz/ready does NOT answer"
+                ;;
+        esac
+        if ! tunnel_is_running; then
+            serving=0
+            echo "  public:   no tunnel is running"
+        else
+            status_url="$(tunnel_url)"
+            if [[ -z "$status_url" ]]; then
+                serving=0
+                echo "  public:   the tunnel never announced a URL"
+            elif ! tunnel_connected; then
+                serving=0
+                echo "  public:   ${status_url} — cloudflared reports no connection to Cloudflare"
+            else
+                status_code="$(public_status "$status_url")"
+                case "$status_code" in
+                    2??) echo "  public:   ${status_url} answers" ;;
+                    000) echo "  public:   ${status_url} could not be reached from this host" ;;
+                    530)
+                        serving=0
+                        echo "  public:   ${status_url} — Cloudflare answers 530: the tunnel is gone"
+                        ;;
+                    *)
+                        serving=0
+                        echo "  public:   ${status_url} — HTTP ${status_code}"
+                        ;;
+                esac
+            fi
+        fi
+
+        echo
         status_result=0
         compose_guarded "$COMPOSE_WAIT" ps || status_result=$?
         if (( status_result == 124 )); then
@@ -9366,6 +9562,15 @@ case "$COMMAND" in
             echo
             echo "schedule (systemd user timer ${SCHEDULE_UNIT}.timer):"
             systemctl --user list-timers --all "${SCHEDULE_UNIT}.timer" --no-pager || true
+            if systemctl --user is-failed --quiet "${SCHEDULE_UNIT}.service" 2>/dev/null; then
+                warn "the last timer run failed: journalctl --user -u ${SCHEDULE_UNIT}.service -n 80"
+            fi
+        fi
+        warn_if_unit_stale
+
+        if (( ! serving )); then
+            warn "not serving. '$0 up --no-build --no-pull' repairs what it can; '$0 diagnose' says why."
+            exit 1
         fi
         exit 0
         ;;
@@ -9504,6 +9709,7 @@ RESETWARNING
         write_schedule
         systemctl --user daemon-reload
         systemctl --user enable --now "${SCHEDULE_UNIT}.timer" >/dev/null
+        systemctl --user reset-failed "${SCHEDULE_UNIT}.service" >/dev/null 2>&1 || true
         log "scheduled: '$SELF up' runs ${SCHEDULE_BOOT_DELAY} after every boot and at ${SCHEDULE_CALENDAR}."
         log "  it deploys this checkout as it stands and never runs 'git pull'."
         log "  each run:  journalctl --user -u ${SCHEDULE_UNIT}.service"
@@ -9572,6 +9778,11 @@ if [[ -z "$PROBE" ]]; then
     log "no curl or wget on this host; readiness will be probed with the curl inside the web container."
 fi
 
+if [[ "$ENGINE" == "podman" && ${#SCOPE[@]} -eq 0 ]]; then
+    warn "no systemd user manager answers here, so the containers start in this command's own cgroup (F-134)."
+    warn "  From a systemd unit that is fatal unless the unit says KillMode=process; '$SELF schedule' writes one that does."
+fi
+
 if (( ! HAVE_TIMEOUT )); then
     warn "no 'timeout' on this host, so compose commands run with no deadline (F-53)."
     warn "  If one stops printing and never returns, Ctrl+C is safe: the containers it already"
@@ -9622,6 +9833,15 @@ if (( ! NEW_URL )) && tunnel_is_running && tunnel_is_outdated; then
     "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
 fi
 
+if (( ! NEW_URL )) && tunnel_is_running; then
+    gone_reason=""
+    if gone_reason="$(tunnel_gone_reason)"; then
+        warn "the running tunnel is dead (${gone_reason}), so it is replaced."
+        warn "  its URL changes with it: passkeys registered against the old one stop matching."
+        "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
+    fi
+fi
+
 if (( NEW_URL )) && tunnel_exists; then
     log "--new-url: discarding the existing tunnel. Passkeys registered against its URL stop working."
     "$ENGINE" rm --force "$TUNNEL_CONTAINER" >/dev/null 2>&1 || true
@@ -9639,12 +9859,12 @@ else
     fi
 
     log "opening a quick tunnel to ${TUNNEL_TARGET} …"
-    "$ENGINE" run --detach \
+    detached "$ENGINE" run --detach \
         --name "$TUNNEL_CONTAINER" \
         --network host \
         --label "myrestaurant.role=quick-tunnel" \
         "$CLOUDFLARED_IMAGE" \
-        tunnel --no-autoupdate --url "$TUNNEL_TARGET" >/dev/null
+        tunnel --no-autoupdate --metrics "$TUNNEL_METRICS" --url "$TUNNEL_TARGET" >/dev/null
 
     log "waiting for the tunnel URL (up to ${URL_WAIT}s)…"
     deadline=$(( $(date +%s) + URL_WAIT ))
@@ -9667,12 +9887,20 @@ export RESTAURANT_PUBLIC_ORIGIN="$PUBLIC_URL"
 
 mapfile -t outdated < <(outdated_services)
 if (( ${#outdated[@]} > 0 )); then
-    replace_outdated_services "${outdated[@]}"
+    replace_services "a newer image under the same tag" "${outdated[@]}"
+fi
+
+if origin_is_stale; then
+    replace_services "it was created for another public URL" web
+elif web_is_stuck; then
+    warn "web is running and ${TUNNEL_TARGET%/}/healthz/ready has not answered for ${STUCK_WAIT}s (F-134)."
+    warn "  that is what a container looks like after its port forwarder was killed with a timer run."
+    replace_services "it is running and not answering on this host" web postgres
 fi
 
 log "starting postgres and web against that origin (deadline ${COMPOSE_WAIT}s)…"
 up_result=0
-compose_guarded "$COMPOSE_WAIT" up -d || up_result=$?
+compose_guarded "$COMPOSE_WAIT" --detached up -d || up_result=$?
 
 if (( up_result == 124 )); then
     report_deadline "$COMPOSE_WAIT" up -d
@@ -9820,7 +10048,7 @@ cat >&2 <<BANNER
   • Do NOT bootstrap a real, long-lived instance through a quick tunnel.
 
   scripts/dev_instance.sh url        the URL again, on stdout, for scripts
-  scripts/dev_instance.sh status     what is running
+  scripts/dev_instance.sh status     what is running, and whether it answers
   scripts/dev_instance.sh logs -f    the application's log, streamed
   scripts/dev_instance.sh diagnose   if it stops serving later
 ────────────────────────────────────────────────────────────────────────────
@@ -9867,6 +10095,8 @@ if (( SETTLE_SECONDS > 0 )); then
         log "public URL answered ${answered} of ${probes} probe(s). It is live."
     fi
 fi
+
+warn_if_unit_stale
 
 case "$LINGER" in
     yes)
@@ -91298,9 +91528,9 @@ internal sealed class PostgreSqlTestServer : IAsyncDisposable
 # DUMP SUMMARY
 ################################################################################
   Files dumped   : 391
-  Total size     : 3.5 MiB (3679528 bytes)
+  Total size     : 3.5 MiB (3701141 bytes)
   Output file    : /home/kushal/src/dotnet/myrestaurant/docs/llm/dump.txt
-  Completed at   : 2026-12-21T11:04:23-05:00
+  Completed at   : 2026-12-21T12:16:10-05:00
 ################################################################################
 # END OF DUMP
 ################################################################################
