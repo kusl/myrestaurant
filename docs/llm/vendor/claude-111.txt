@@ -4,3 +4,47 @@
 Yesterday we identified and fixed a defect in `myblazorplayground` 
 we will likely need to do something similar here as well. 
 please review the conversation and dumps and please give me a FULL fix 
+
+I'll compare yesterday's myblazorplayground fix with myrestaurant's scheduled `dev_instance.sh` run, then build the matching fix.
+
+Now the script edits. Usage text and settings first:
+
+Every path behaves as intended. With no user manager present the script warns, and the unit's `KillMode=process` is then the remaining safeguard. One wording fix in the closing banner:
+
+Now the documentation (Slice 78, F-134, spec v1.63). First a check on which gates read these documents:
+
+Now README, BUILD_PROGRESS and `_CHANGES.md`:
+
+Hygiene failures are artifacts of my dump extraction (present in the baseline too, in a file I didn't touch). The changed files are clean. Packaging:
+
+myrestaurant has the same defect as myblazorplayground; it just hasn't gone off yet. The fix is in **myrestaurant-slice-78.tar.gz**: 7 full files, so it's an archive. Extract it at the root of `~/src/dotnet/myrestaurant`. Nothing needs deleting and no new files need `git add`.
+
+**What's wrong.** The 05:15 timer runs `dev_instance.sh up` in the background. Any container that run starts keeps two helper processes (`conmon` and `rootlessport`, the one that forwards the port) inside the timer's job. When the run finishes, systemd kills everything left in that job, including those helpers. That's exactly how the playground died yesterday: the container still shows "Up", but nothing answers on its port. Your restaurant site has survived only because every nightly run so far found its containers already running and started nothing. The first reboot, or the first night a base image updates, would have taken it down.
+
+**The fix** is all in `scripts/dev_instance.sh`. The other files are the docs.
+- **The cause:** every command that starts a container now runs in its own separate systemd scope, so the end of a timer run can't kill its helpers. The timer's service also gets `KillMode=process` as a second safeguard.
+- **Repairs `up` now makes:**
+  - A web container that's running but not answering locally is replaced, together with postgres. The data volumes are kept.
+  - A web container created for an older tunnel URL is replaced.
+  - A dead tunnel is replaced. That means either Cloudflare returns 530 (the "Error 1033" page) or cloudflared reports no connection. New tunnels report connection status on `127.0.0.1:20291`; the playground uses 20290, so they don't clash.
+  - A 502 keeps the tunnel, because it means the app is the problem, not the tunnel.
+- **`status`:** it now checks the site both locally and through the tunnel, and warns if the last timer run failed or the installed timer is out of date. It exits 1 when the site isn't serving.
+
+**Deliberately not copied from the playground:** its tracking of `compose.yaml` changes and its workaround for the harmless "name already in use" messages. Those only quiet log noise, at the cost of duplicating what compose already does.
+
+**On virginia, after you commit and pull:**
+```bash
+cd ~/src/dotnet/myrestaurant
+bash scripts/dev_instance.sh schedule
+bash scripts/dev_instance.sh status
+```
+Running `schedule` again is required, because it rewrites the installed timer with the new setting. Your running containers don't need restarting: you started them by hand over SSH, not through the timer. The current tunnel URL stays.
+
+**Testing:** I ran it against fake podman, podman-compose, systemd and curl commands, never on real podman or systemd. Every path behaved as intended, and every container start went through a scope. The expected test count stays at 1332. `shellcheck` is clean. In the archive the script is executable; if your repo had it non-executable, git will show a mode change.
+
+The playground has the same fix, so its next timer run that starts a container will be the first real check for both. `systemctl --user status myblazorplayground-instance.service` will show how this morning's 04:30 run went.
+
+35
+23
+
+
